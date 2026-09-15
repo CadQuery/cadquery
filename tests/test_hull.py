@@ -203,3 +203,10 @@ def test_two_circles():
     ]
 
     assert area(edges) == pytest.approx(25.943, abs=1e-3)
+
+
+def test_three_point_arc_endpoints():
+    e = cq.Sketch().arc((10, 20), 5, 180, 90)._edges[0]
+    (a,), _ = hull.convert_and_validate([e])
+
+    assert (a.s.x, a.s.y) == pytest.approx((e.startPoint().x, e.startPoint().y))
