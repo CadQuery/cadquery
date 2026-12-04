@@ -2537,8 +2537,7 @@ def test_assembly_remove_subassy():
 
 def test_remove_without_parent():
     """
-    Tests the ability to remove a part from an assembly when the part has no parent.
-    This may never happen in practice, but the case has to be covered for mypy to pass.
+    Tests raising when removing a part from an assembly without a prent (i.e. top-level part).
     """
 
     # Create a root assembly
@@ -2548,14 +2547,9 @@ def test_remove_without_parent():
     part = cq.Workplane().box(1, 1, 1)
     assy.add(part, name="part")
 
-    # Artificially remove the parent to cover a branching test case
-    assy.children[0].parent = None
-
     # Remove the part
-    assy.remove("part")
-
-    assert len(assy.children) == 1
-    assert len(assy.objects) == 1
+    with raises(ValueError):
+        assy.remove("root")
 
 
 def test_step_color(tmpdir):
