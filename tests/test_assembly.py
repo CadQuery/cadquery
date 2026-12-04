@@ -2537,8 +2537,7 @@ def test_assembly_remove_subassy():
 
 def test_remove_without_parent():
     """
-    Tests the ability to remove a part from an assembly when the part has no parent.
-    This may never happen in practice, but the case has to be covered for mypy to pass.
+    Tests raising when removing a part from an assembly without a prent (i.e. top-level part).
     """
 
     # Create a root assembly
@@ -2548,14 +2547,9 @@ def test_remove_without_parent():
     part = cq.Workplane().box(1, 1, 1)
     assy.add(part, name="part")
 
-    # Artificially remove the parent to cover a branching test case
-    assy.children[0].parent = None
-
     # Remove the part
-    assy.remove("part")
-
-    assert len(assy.children) == 1
-    assert len(assy.objects) == 1
+    with raises(ValueError):
+        assy.remove("root")
 
 
 def test_step_color(tmpdir):
@@ -2814,7 +2808,33 @@ def test_assembly_imprint_method(tmpdir):
     assy.add(assy_box_top)
     outer = cq.Assembly().add(assy)
 
-    outer["assy"].imprint()
+    assert outer.imprinted == False
+    assert outer["assy"].imprinted == False
+    assert outer["assy/assy_box_top"].imprinted == False
+    assert outer["assy/assy_box_top/box_top"].imprinted == False
+    assert outer["assy/box_bottom"].imprinted == False
+
+    outer["assy"].imprint(glue="partial")
+
+    # check that .imprinted and .imprintingMode are propagated
+    assert outer.imprinted == False
+    assert outer["assy"].imprinted == True
+    assert outer["assy/assy_box_top"].imprinted == True
+    assert outer["assy/assy_box_top/box_top"].imprinted == True
+    assert outer["assy/box_bottom"].imprinted == True
+
+    assert outer["assy"].imprintingMode == "partial"
+    assert outer["assy/assy_box_top"].imprintingMode == "partial"
+    assert outer["assy/assy_box_top/box_top"].imprintingMode == "partial"
+    assert outer["assy/box_bottom"].imprintingMode == "partial"
+
+    # check that adding resets relevant parts of the tree
+    outer["assy/assy_box_top"].add(box(2, 2, 2))
+
+    assert outer["assy"].imprinted == False
+    assert outer["assy/assy_box_top"].imprinted == False
+    assert outer["assy/assy_box_top/box_top"].imprinted == True
+    assert outer["assy/box_bottom"].imprinted == True
 
 
 @pytest.mark.parametrize("kind", ["step", "xml", "xbf"])
@@ -2836,3 +2856,13 @@ def test_assembly_with_solid_subshape_roundtrip(kind, tmpdir):
 
     assert "FACE_TAG" in child_subshape_names
     assert "SOLID_TAG" in child_subshape_names
+
+
+def test_nested_add():
+
+    top = cq.Assembly(name="top")
+    top.add(cq.Assembly(name="mid"))
+    top.mid.add(box(1, 1, 1), name="leaf")
+
+    assert "mid/leaf" in top.objects
+    assert "leaf" in top.mid.objects

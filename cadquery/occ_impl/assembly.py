@@ -52,7 +52,7 @@ from .geom import Location
 from .shapes import Shape, Solid, Compound, GlueLiteral, _set_glue, _set_builder_options
 from .exporters.vtk import toString, extractEdgesFaces
 from ..cq import Workplane
-from ..utils import BiDict
+from ..utils import BiDict, deprecate
 
 # type definitions
 AssemblyObjects = Union[Shape, Workplane, None]
@@ -856,6 +856,7 @@ def toFusedCAF(
     return top_level_lbl, doc
 
 
+@deprecate()
 def imprint(
     assy: AssemblyProtocol, tol: float = 0.0, glue: GlueLiteral = "partial",
 ) -> Tuple[Shape, Dict[Shape, Tuple[str, ...]]]:
