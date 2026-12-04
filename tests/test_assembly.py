@@ -2808,7 +2808,33 @@ def test_assembly_imprint_method(tmpdir):
     assy.add(assy_box_top)
     outer = cq.Assembly().add(assy)
 
-    outer["assy"].imprint()
+    assert outer.imprinted == False
+    assert outer["assy"].imprinted == False
+    assert outer["assy/assy_box_top"].imprinted == False
+    assert outer["assy/assy_box_top/box_top"].imprinted == False
+    assert outer["assy/box_bottom"].imprinted == False
+
+    outer["assy"].imprint(glue="partial")
+
+    # check that .imprinted and .imprintingMode are propagated
+    assert outer.imprinted == False
+    assert outer["assy"].imprinted == True
+    assert outer["assy/assy_box_top"].imprinted == True
+    assert outer["assy/assy_box_top/box_top"].imprinted == True
+    assert outer["assy/box_bottom"].imprinted == True
+
+    assert outer["assy"].imprintingMode == "partial"
+    assert outer["assy/assy_box_top"].imprintingMode == "partial"
+    assert outer["assy/assy_box_top/box_top"].imprintingMode == "partial"
+    assert outer["assy/box_bottom"].imprintingMode == "partial"
+
+    # check that adding resets relevant parts of the tree
+    outer["assy/assy_box_top"].add(box(2, 2, 2))
+
+    assert outer["assy"].imprinted == False
+    assert outer["assy/assy_box_top"].imprinted == False
+    assert outer["assy/assy_box_top/box_top"].imprinted == True
+    assert outer["assy/box_bottom"].imprinted == True
 
 
 @pytest.mark.parametrize("kind", ["step", "xml", "xbf"])
