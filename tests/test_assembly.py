@@ -2830,3 +2830,13 @@ def test_assembly_with_solid_subshape_roundtrip(kind, tmpdir):
 
     assert "FACE_TAG" in child_subshape_names
     assert "SOLID_TAG" in child_subshape_names
+
+
+def test_nested_add():
+
+    top = cq.Assembly(name="top")
+    top.add(cq.Assembly(name="mid"))
+    top.mid.add(box(1, 1, 1), name="leaf")
+
+    assert "mid/leaf" in top.objects
+    assert "leaf" in top.mid.objects
