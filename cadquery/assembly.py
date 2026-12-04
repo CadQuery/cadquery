@@ -979,4 +979,18 @@ class Assembly(object):
         self.imprinted = True
         self.imprintingMode = glue
 
+        self._update_children_imprint(glue)
+
         return self
+
+    def _update_children_imprint(self, glue: GlueLiteral):
+        """
+        Helper for updating imprinted/imprintingMode of children
+        """
+
+        for ch in self.children:
+            if ch.imprinted == False:
+                ch.imprinted = True
+                ch.imprintingMode = glue
+
+            ch._update_children_imprint(glue)
