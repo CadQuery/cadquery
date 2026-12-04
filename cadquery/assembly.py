@@ -117,6 +117,9 @@ class Assembly(object):
     objects: Dict[str, "Assembly"]
     constraints: List[Constraint]
 
+    imprinted: bool
+    imprintingMode: GlueLiteral
+
     # Allows metadata to be stored for exports
     _subshape_names: BiDict[Shape, str]
     _subshape_colors: BiDict[Shape, Color]
@@ -167,6 +170,9 @@ class Assembly(object):
         self.children = []
         self.constraints = []
         self.objects = {self.name: self}
+
+        self.imprinted = False
+        self.imprintingMode = None
 
         self._solve_result = None
 
@@ -288,6 +294,8 @@ class Assembly(object):
             assy.parent = self
 
             self.add(assy)
+
+        self.imprinted = False
 
         return self
 
@@ -933,5 +941,8 @@ class Assembly(object):
 
                     for el in k_new:
                         subx_dict[el] = val  # type: ignore
+
+        self.imprinted = True
+        self.imprintingMode = glue
 
         return self
