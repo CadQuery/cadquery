@@ -196,6 +196,22 @@ is equivalent to
 This method requires a :py:class:`cadquery.Shape` object, so remember to use the :py:meth:`cadquery.Workplane.val`
 method to pass a single :py:class:`cadquery.Shape` and not the whole :py:class:`cadquery.Workplane` object.
 
+Nested subassembly paths
+------------------------
+
+Objects inside a nested subassembly are addressed by their full path: join the
+parent and child names with ``/``. The path uses the names passed to
+:py:meth:`cadquery.Assembly.add`, not Python variable names. Shape selectors
+and tags are appended to the full path in the usual way. For example, if
+``partX`` contains ``subpartX1``, its ``>X`` face can be selected with:
+
+.. code-block:: python
+
+   assy.constrain("partX/subpartX1@faces@>X", "part2?right", "Plane")
+
+Here ``part2?right`` refers to the existing ``right`` tag on ``part2``. A tag on
+the nested part would likewise be written ``partX/subpartX1?tag_name``.
+
 Final result
 ============
 
