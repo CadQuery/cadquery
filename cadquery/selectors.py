@@ -523,10 +523,14 @@ class AreaNthSelector(_NthSelector):
         if obj.ShapeType() in ("Face", "Shell", "Solid"):
             return obj.Area()
         elif obj.ShapeType() == "Wire":
-            try:
-                from cadquery.occ_impl.shapes import Face, Wire
+            from cadquery.occ_impl.shapes import Face, Wire
 
-                return abs(Face.makeFromWires(cast(Wire, obj)).Area())
+            wire = cast(Wire, obj)
+            if not wire.IsClosed():
+                raise ValueError("Can not compute area of an open Wire")
+
+            try:
+                return abs(Face.makeFromWires(wire).Area())
             except Exception as ex:
                 raise ValueError(
                     f"Can not compute area of the Wire: {ex}. AreaNthSelector supports only closed planar Wires."
