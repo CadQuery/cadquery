@@ -109,6 +109,9 @@ class Assembly(object):
     objects: Dict[str, "Assembly"]
     constraints: List[Constraint]
 
+    imprinted: bool
+    imprintingMode: GlueLiteral
+
     # Allows metadata to be stored for exports
     _subshape_names: BiDict[Shape, str]
     _subshape_colors: BiDict[Shape, Color]
@@ -159,6 +162,9 @@ class Assembly(object):
         self.children = []
         self.constraints = []
         self.objects = {self.name: self}
+
+        self.imprinted = False
+        self.imprintingMode = None
 
         self._solve_result = None
 
@@ -269,7 +275,11 @@ class Assembly(object):
             subassy.parent = self
 
             self.children.append(subassy)
-            self.objects.update(subassy._flatten())
+            flattened = subassy._flatten()
+            self.objects.update(flattened)
+            self._update_parents_add(flattened)
+
+            self.imprinted = False
 
         else:
             # Convert the material string to a Material object, if needed
@@ -282,6 +292,19 @@ class Assembly(object):
             self.add(assy)
 
         return self
+
+    def _update_parents_add(self, flattened):
+        """
+        Helper for updating objects field of each parent.
+        """
+
+        if (parent := self.parent) :
+            flattened = {f"{self.name}{PATH_DELIM}{k}": v for k, v in flattened.items()}
+
+            parent.objects.update(flattened)
+            parent.imprinted = False
+
+            parent._update_parents_add(flattened)
 
     def remove(self, name: str) -> "Assembly":
         """
@@ -301,22 +324,41 @@ class Assembly(object):
         # Get the part/assembly to be removed
         to_remove = self.objects[name]
 
+        if to_remove.parent is None:
+            raise ValueError(f"{name} is a top level assembly and cannot be removed")
+
+        parent = cast(Assembly, to_remove.parent)
+        objects = parent.objects
+
         # Remove the part/assembly from the parent's children list
-        if to_remove.parent:
-            to_remove.parent.children.remove(to_remove)
+        parent.children.remove(to_remove)
 
-        # Remove the part/assembly from the assembly's object dictionary
-        del self.objects[name]
-
-        # Remove all descendants from the objects dictionary
-        for descendant_name in to_remove._flatten().keys():
-            if descendant_name in self.objects:
-                del self.objects[descendant_name]
+        # Remove the part and all its descendants from the objects dictionary
+        descendant_names = tuple(to_remove._flatten().keys())
+        for name in descendant_names:
+            objects.pop(name)
 
         # Update the parent reference
         to_remove.parent = None
 
+        # Update all ancestors
+        parent._update_parents_remove(descendant_names)
+
         return self
+
+    def _update_parents_remove(self, names: tuple[str, ...]):
+        """
+        Helper for removing key references from nested assemblies.
+        """
+
+        if (parent := self.parent) :
+            names = tuple(f"{self.name}{PATH_DELIM}{name}" for name in names)
+
+            objects = parent.objects
+            for n in names:
+                objects.pop(n)
+
+            parent._update_parents_remove(names)
 
     def _query(self, q: str) -> Tuple[str, Optional[Shape]]:
         """
@@ -934,8 +976,24 @@ class Assembly(object):
                     for el in k_new:
                         subx_dict[el] = val  # type: ignore
 
+        self.imprinted = True
+        self.imprintingMode = glue
+
+        self._update_children_imprint(glue)
+
         return self
 
+    def _update_children_imprint(self, glue: GlueLiteral):
+        """
+        Helper for updating imprinted/imprintingMode of children
+        """
+
+        for ch in self.children:
+            if ch.imprinted == False:
+                ch.imprinted = True
+                ch.imprintingMode = glue
+
+            ch._update_children_imprint(glue)
 
 # lazy: importing these here would load vtk with cadquery
 def __getattr__(name):

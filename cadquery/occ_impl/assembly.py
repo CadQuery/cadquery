@@ -45,7 +45,7 @@ from OCP.gp import gp_EulerSequence
 from .geom import Location
 from .shapes import Shape, Solid, Compound, GlueLiteral, _set_glue, _set_builder_options
 from ..cq import Workplane
-from ..utils import BiDict
+from ..utils import BiDict, deprecate
 
 if TYPE_CHECKING:
     from vtkmodules.vtkRenderingCore import vtkRenderer, vtkProp3D
@@ -864,6 +864,7 @@ def toFusedCAF(
     return top_level_lbl, doc
 
 
+@deprecate()
 def imprint(
     assy: AssemblyProtocol, tol: float = 0.0, glue: GlueLiteral = "partial",
 ) -> Tuple[Shape, Dict[Shape, Tuple[str, ...]]]:
