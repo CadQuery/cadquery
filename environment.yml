@@ -4,7 +4,7 @@ channels:
 dependencies:
   - python>=3.11
   - ipython
-  - cadquery/label/dev::ocp=8.0.1.1
+  - cadquery/label/dev::ocp=8.0.1.2
 #  - ocp=8.0.1.1
   - pyparsing>=3.0.0
   - sphinx=9.1.0
