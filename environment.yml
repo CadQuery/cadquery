@@ -2,7 +2,7 @@ name: cadquery
 channels:
   - conda-forge
 dependencies:
-  - python>=3.11
+  - python>=3.12
   - ipython
   - cadquery/label/dev::ocp=8.0.1.2
 #  - ocp=8.0.1.1
