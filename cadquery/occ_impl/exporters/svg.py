@@ -195,22 +195,27 @@ def getSVG(shape, opts=None):
     # get bounding box -- these are all in 2D space
     bb = Compound.makeCompound(hiddenEdges + visibleEdges).BoundingBox()
 
-    # Determine whether the user wants to fit the drawing to the bounding box
-    if width is None or height is None:
-        # Fit image to specified width (or height)
-        if width is None:
-            width = (height - (2.0 * marginTop)) * (
-                bb.xlen / bb.ylen
-            ) + 2.0 * marginLeft
-        else:
-            height = (width - 2.0 * marginLeft) * (bb.ylen / bb.xlen) + 2.0 * marginTop
-
-        # width pixels for x, height pixels for y
+    # Fit to the specified dimension, which must have a nonzero extent.
+    if width is None:
+        if not bb.ylen:
+            raise ValueError("Cannot fit SVG to zero projected height. Specify width.")
+        unitScale = (height - 2.0 * marginTop) / bb.ylen
+        width = bb.xlen * unitScale + 2.0 * marginLeft
+    elif height is None:
+        if not bb.xlen:
+            raise ValueError("Cannot fit SVG to zero projected width. Specify height.")
         unitScale = (width - 2.0 * marginLeft) / bb.xlen
+        height = bb.ylen * unitScale + 2.0 * marginTop
     else:
-        bb_scale = 0.75
-        # width pixels for x, height pixels for y
-        unitScale = min(width / bb.xlen * bb_scale, height / bb.ylen * bb_scale)
+        # A horizontal or vertical projection only constrains one axis.
+        scales = [
+            size / extent
+            for size, extent in ((width, bb.xlen), (height, bb.ylen))
+            if extent
+        ]
+        if not scales:
+            raise ValueError("Cannot fit SVG to a projection with zero extent.")
+        unitScale = min(scales) * 0.75
 
     # compute amount to translate-- move the top left into view
     (xTranslate, yTranslate) = (
