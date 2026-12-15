@@ -3211,12 +3211,19 @@ class Wire(Shape, Mixin1D):
             "tangent": GeomAbs_JoinType.GeomAbs_Tangent,
         }
 
+        # OCCT applies a circle's edge location twice. Offset it in local coordinates.
+        loc = TopLoc_Location()
+        if self._nbEdges() == 1 and self.IsClosed():
+            edge = self.edge()
+            if edge.geomType() == "CIRCLE":
+                loc = edge.wrapped.Location()
+
         offset = BRepOffsetAPI_MakeOffset()
         offset.Init(kind_dict[kind])
-        offset.AddWire(self.wrapped)
+        offset.AddWire(TopoDS.Wire(self.wrapped.Moved(loc.Inverted())))
         offset.Perform(d)
 
-        obj = downcast(offset.Shape())
+        obj = downcast(offset.Shape().Moved(loc))
 
         if isinstance(obj, TopoDS_Compound):
             rv = [self.__class__(el.wrapped) for el in Compound(obj)]
