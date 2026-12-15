@@ -4865,6 +4865,14 @@ class TestCadQuery(BaseTest):
         # make sure the resulting wire has forConstruction set
         self.assertEqual(w6.val().forConstruction, True)
 
+    def testOffset2DLocatedCircle(self):
+        """Offset a circle on a box face without moving it off the face."""
+        circle = Workplane().box(1, 1, 1).faces(">Z").circle(0.75)
+        result = circle.offset2D(0.1).val()
+
+        assert result.Center().toTuple() == approx((0, 0, 0.5))
+        assert result.radius() == approx(0.85)
+
     def testConsolidateWires(self):
 
         w1 = Workplane().lineTo(0, 1).lineTo(1, 1).consolidateWires()
