@@ -4,10 +4,12 @@
 # core modules
 import tempfile
 import os
+from math import pi
 
-from cadquery import importers, Workplane, Compound
+import ezdxf
+from cadquery import importers, Workplane, Compound, Shape
 from tests import BaseTest
-from pytest import approx, raises
+from pytest import approx, mark, raises
 
 # where unit test output will be saved
 OUTDIR = tempfile.gettempdir()
@@ -310,6 +312,30 @@ class TestImporters(BaseTest):
         tmp.ctx.pendingWires = tmp.vals()
         threed = tmp.extrude(extrusion_value)
         self.assertEqual(threed.findSolid().BoundingBox().zlen, extrusion_value)
+
+
+@mark.parametrize("rational", [False, True])
+def test_dxf_closed_nonperiodic_spline_hole(tmp_path, rational):
+    """Preserve a closed, nonperiodic spline as a hole in an imported DXF face."""
+    doc = ezdxf.new()
+    msp = doc.modelspace()
+    msp.add_lwpolyline([(-2, -2), (18, -2), (18, 18), (-2, 18)], close=True)
+    if rational:
+        spline = msp.add_circle((5, 5), radius=4).to_spline()
+        hole_area = 16 * pi
+    else:
+        spline = msp.add_open_spline([(0, 0), (8, 0), (8, 6), (0, 6), (0, 0)])
+        hole_area = 28.8
+    # Coincident endpoints close a clamped spline without making it periodic.
+    spline.closed = True
+    path = tmp_path / "closed_spline.dxf"
+    doc.saveas(path)
+
+    face = importers.importDXF(str(path)).val()
+    assert face.isValid()
+    assert len(face.innerWires()) == 1
+    # Use adaptive area integration for the rational arc.
+    assert Shape.computeMass(face, tol=1e-8) == approx(400 - hole_area)
 
 
 if __name__ == "__main__":
