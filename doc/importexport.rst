@@ -373,7 +373,7 @@ options are as follows.
 * *marginLeft* - Inset margin from the left side of the document.
 * *marginTop* - Inset margin from the top side of the document.
 * *projectionDir* - Direction the camera will view the shape from.
-* *showAxes* - Whether or not to show the axes indicator, which will only be visible when the projectionDir is also at the default.
+* *showAxes* - Whether or not to show the axes indicator, which will only be visible when the projectionDir and up are also at the defaults.
 * *strokeWidth* - Width of the line that visible edges are drawn with.
 * *strokeColor* - Color of the line that visible edges are drawn with.
 * *hiddenColor* - Color of the line that hidden edges are drawn with.
