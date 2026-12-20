@@ -312,26 +312,29 @@ class SketchConstraintSolver(object):
 
                 # build arguments for the specific constraint
                 x1 = x[ixs[e1] : ixs[e1 + 1]]
-                args = [x1.copy(), geoms[e1], x0s[e1]]
+                args1 = (x1.copy(), geoms[e1], x0s[e1])
                 if e2 is not None:
                     x2 = x[ixs[e2] : ixs[e2 + 1]]
-                    args += [x2.copy(), geoms[e2], x0s[e2]]
+                    args2 = (x2.copy(), geoms[e2], x0s[e2])
+                    args: tuple[Any, ...] = (*args1, *args2)
+                else:
+                    args = args1
 
                 # evaluate
                 tmp = cost(*args, val)
 
                 for j, k in enumerate(range(ixs[e1], ixs[e1 + 1])):
-                    args[0][j] += DIFF_EPS
+                    args1[0][j] += DIFF_EPS
                     tmp1 = cost(*args, val)
                     rv[k] += 2 * tmp * (tmp1 - tmp) / DIFF_EPS
-                    args[0][j] = x1[j]
+                    args1[0][j] = x1[j]
 
                 if e2 is not None:
                     for j, k in enumerate(range(ixs[e2], ixs[e2 + 1])):
-                        args[3][j] += DIFF_EPS
+                        args2[0][j] += DIFF_EPS
                         tmp2 = cost(*args, val)
                         rv[k] += 2 * tmp * (tmp2 - tmp) / DIFF_EPS
-                        args[3][j] = x2[j]
+                        args2[0][j] = x2[j]
 
         # generate lower and upper bounds for optimization
         lb = full(ixs[-1], -inf)
