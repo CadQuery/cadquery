@@ -2879,6 +2879,26 @@ class TestCadQuery(BaseTest):
 
         self.saveModel(s)
 
+    def testCleanKeepsValidSolidValid(self):
+        """
+        clean() must not replace a valid shape with an invalid one.
+        """
+        from cadquery.occ_impl.shapes import clean as clean_fn
+        from OCP.ShapeUpgrade import ShapeUpgrade_UnifySameDomain
+
+        raw = Workplane().sphere(1).box(0.5, 4, 4, clean=False).val()
+        self.assertTrue(raw.isValid())
+
+        # premise: UnifySameDomain alone breaks this solid
+        u = ShapeUpgrade_UnifySameDomain(raw.wrapped, True, True, True)
+        u.AllowInternalEdges(False)
+        u.Build()
+        self.assertFalse(Shape.cast(u.Shape()).isValid())
+
+        for rv in (raw.clean(), clean_fn(raw)):
+            self.assertTrue(rv.isValid())
+            self.assertAlmostEqual(rv.Volume(), raw.Volume(), 6)
+
     def testClean(self):
         """
         Tests the `clean()` method which is called automatically.
@@ -2953,7 +2973,8 @@ class TestCadQuery(BaseTest):
         self.assertEqual(14, s.faces().size())
 
         s = Workplane().sphere(1).box(0.5, 4, 4, clean=True)
-        assert len(s.edges().vals()) == 14
+        assert s.val().isValid()
+        assert len(s.edges().vals()) == 16
 
         s = (
             Workplane()
@@ -2983,10 +3004,12 @@ class TestCadQuery(BaseTest):
         assert len(s.edges().vals()) < 40
 
         s = Workplane().box(0.5, 4, 4).sphere(1, clean=True)
-        assert len(s.edges().vals()) == 14
+        assert s.val().isValid()
+        assert len(s.edges().vals()) == 16
 
         s = Workplane().sphere(1).wedge(0.5, 4, 4, 0, 0, 0.5, 4, clean=True)
-        assert len(s.edges().vals()) == 14
+        assert s.val().isValid()
+        assert len(s.edges().vals()) == 16
 
     def testNoClean(self):
         """
