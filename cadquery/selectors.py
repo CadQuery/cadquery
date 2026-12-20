@@ -520,17 +520,23 @@ class AreaNthSelector(_NthSelector):
     """
 
     def key(self, obj: Shape) -> float:
-        if obj.ShapeType() in ("Face", "Shell", "Solid"):
+        shape_type = obj.ShapeType()
+        if shape_type in ("Face", "Shell", "Solid"):
             return obj.Area()
-        elif obj.ShapeType() == "Wire":
+        elif shape_type == "Wire":
             try:
                 from cadquery.occ_impl.shapes import Face, Wire
 
-                return abs(Face.makeFromWires(cast(Wire, obj)).Area())
+                wire = cast(Wire, obj)
+                area = abs(Face.makeFromWires(wire).Area())
             except Exception as ex:
                 raise ValueError(
                     f"Can not compute area of the Wire: {ex}. AreaNthSelector supports only closed planar Wires."
                 )
+
+            if not wire.IsClosed():
+                raise ValueError("Can not compute area of an open Wire")
+            return area
         else:
             raise ValueError(
                 f"AreaNthSelector supports only Wires, Faces, Shells and Solids, not {type(obj).__name__}"

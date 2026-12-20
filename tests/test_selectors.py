@@ -909,6 +909,15 @@ class TestCQSelectors(BaseTest):
             msg="Failed to select inner wire of 2 faces: wrong area",
         )
 
+    def testAreaNthSelector_OpenWire(self):
+        """AreaNthSelector ignores open wires when ranking closed wires."""
+        profile = Workplane("XY").polyline([(0, 0), (1, 0), (1, 1)]).wire()
+        rectangle = Workplane("XY").rect(2, 2)
+
+        selected = profile.add(rectangle).wires(selectors.AreaNthSelector(0))
+
+        self.assertEqual(selected.vals(), rectangle.vals())
+
     def testAreaNthSelector_NonplanarWire(self):
         """
         AreaNthSelector should raise ValueError when
