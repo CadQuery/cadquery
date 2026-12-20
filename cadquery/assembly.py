@@ -577,7 +577,20 @@ class Assembly(object):
             if n != self.name:
                 self.objects[n].loc = loc_root_inv * loc_new
 
+        # toggle imprinted field
+        self._update_parents_solve()
+
         return self
+
+    def _update_parents_solve(self):
+        """
+        Helper for updating imprinted field of each parent.
+        """
+
+        self.imprinted = False
+
+        if (parent := self.parent) :
+            parent._update_parents_solve()
 
     @deprecate()
     def save(
@@ -994,6 +1007,7 @@ class Assembly(object):
                 ch.imprintingMode = glue
 
             ch._update_children_imprint(glue)
+
 
 # lazy: importing these here would load vtk with cadquery
 def __getattr__(name):

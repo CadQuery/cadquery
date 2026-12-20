@@ -2866,3 +2866,27 @@ def test_nested_add():
 
     assert "mid/leaf" in top.objects
     assert "leaf" in top.mid.objects
+
+
+def test_solve_toggle_imprint():
+
+    # assy with locs
+    subassy = (
+        cq.Assembly()
+        .add(box(1, 1, 1), name="b1")
+        .add(box(1, 1, 1), name="b2", loc=Location(x=1))
+    )
+    assy = cq.Assembly().add(subassy, name="sub")
+
+    assy.imprint()
+
+    assert assy.imprinted
+    assert assy["sub"].imprinted
+
+    assy.sub.constrain(
+        "b1", assy.sub.b1.obj.face(">X"), "b2", assy.sub.b2.obj.face("<X"), "Point"
+    )
+    assy["sub"].solve()
+
+    assert not assy.imprinted
+    assert not assy["sub"].imprinted
