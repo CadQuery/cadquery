@@ -184,7 +184,7 @@ def test_rotation_invariance():
 
 
 def test_hull_face_normal():
-    # #1891: func.face reads the edges in storage order - keep the march order
+    # func.face reads the edges in storage order - keep the march order
     edges = [
         cq.Edge.makeLine(cq.Vector(0, 0), cq.Vector(4, 0)),
         cq.Edge.makeLine(cq.Vector(4, 0), cq.Vector(0, 3)),
