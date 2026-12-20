@@ -59,6 +59,37 @@ def fname(tmpdir):
     return tmpdir / str(uuid1())
 
 
+@pytest.mark.parametrize(
+    "end, options, scale",
+    [
+        ((10, 0, 0), {}, 60),
+        ((0, 10, 0), {}, 18),
+        ((10, 0, 0), {"height": None}, 40),
+        ((0, 10, 0), {"width": None}, 20),
+        ((10, 10, 0), {}, 18),
+    ],
+)
+def test_svg_line_projection(end, options, scale):
+    """A projected line should fit the canvas even if one extent is zero."""
+    edge = Edge.makeLine((0, 0, 0), end)
+    svg = exporters.getSVG(edge, {"projectionDir": (0, 0, 1), **options})
+
+    assert '<path d="M' in svg
+    match = re.search(r"scale\(([^,]+),\s*([^)]+)\)", svg)
+    assert match is not None
+    assert tuple(map(float, match.groups())) == approx((scale, -scale))
+
+
+@pytest.mark.parametrize(
+    "end, options", [((10, 0, 0), {"width": None}), ((0, 10, 0), {"height": None})]
+)
+def test_svg_line_fit_to_zero_extent(end, options):
+    """Fitting to the zero extent of a line cannot determine a scale."""
+    edge = Edge.makeLine((0, 0, 0), end)
+    with pytest.raises(ValueError, match="Cannot fit SVG"):
+        exporters.getSVG(edge, {"projectionDir": (0, 0, 1), **options})
+
+
 def test_step_options(tmpdir):
     """
     Exports a box using the options to decrease STEP file size and
