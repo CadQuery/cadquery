@@ -2385,6 +2385,23 @@ def test_imprinting(touching_assy, disjoint_assy):
         cq.occ_impl.assembly.imprint(cq.Assembly())
 
 
+@pytest.fixture
+def builder_fails(monkeypatch):
+    """
+    Fixture making BOPAlgo_Builder report an error, as OCCT does when the general fuse fails.
+    """
+
+    from OCP.BOPAlgo import BOPAlgo_Builder
+
+    monkeypatch.setattr(BOPAlgo_Builder, "HasErrors", lambda self: True)
+
+
+def test_imprinting_error(touching_assy, builder_fails):
+
+    with raises(ValueError, match="Bool operation failed"):
+        cq.occ_impl.assembly.imprint(touching_assy)
+
+
 def test_subassy_imprinting(complex_assy):
 
     # imprint subassys separately

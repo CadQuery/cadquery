@@ -43,7 +43,15 @@ from OCP.TopoDS import TopoDS_Shape
 from OCP.gp import gp_EulerSequence
 
 from .geom import Location
-from .shapes import Shape, Solid, Compound, GlueLiteral, _set_glue, _set_builder_options
+from .shapes import (
+    Shape,
+    Solid,
+    Compound,
+    GlueLiteral,
+    _set_glue,
+    _set_builder_options,
+    _perform_check_bool_op,
+)
 from ..cq import Workplane
 from ..utils import BiDict
 
@@ -896,7 +904,7 @@ def imprint(
     for obj in id_map:
         builder.AddArgument(obj.wrapped)
 
-    builder.Perform()
+    _perform_check_bool_op(builder)
     res = Shape(builder.Shape())
 
     # make the connected solid -> id map
