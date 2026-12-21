@@ -2228,6 +2228,22 @@ class TestCadQuery(BaseTest):
         r = Workplane().lineTo(2, 2).threePointArc((3, 1), (2, 0)).mirrorX()
         self.assertEqual(1, len(r.ctx.pendingWires))
 
+        # a closed profile followed by an open one: each is mirrored on its own
+        r = (
+            Workplane()
+            .hLine(2)
+            .lineTo(0, 1)
+            .close()
+            .moveTo(0, 3)
+            .hLine(1)
+            .vLine(1)
+            .hLine(-1)
+            .mirrorY()
+        )
+        self.assertEqual(3, len(r.ctx.pendingWires))
+        self.assertTrue(all(w.IsClosed() for w in r.ctx.pendingWires))
+        self.assertAlmostEqual(4, r.extrude(1).val().Volume(), places=5)
+
     # TODO: Re-work testIbeam test below now that chaining works
     # TODO: Add toLocalCoords and toWorldCoords tests
 
