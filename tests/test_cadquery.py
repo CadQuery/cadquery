@@ -2196,6 +2196,38 @@ class TestCadQuery(BaseTest):
         self.assertEqual(1, r.wires().size())
         self.assertEqual(32, r.edges().size())
 
+    def testMirrorClosedProfile(self):
+        """
+        Tests mirroring a profile that is closed before the mirror
+        """
+
+        def base():
+            return Workplane("XY").box(8, 8, 8).faces("<Z").workplane()
+
+        # closed triangle touching the y axis at one vertex
+        r = base().hLine(-2).vLine(1).close().mirrorY()
+        self.assertEqual(2, len(r.ctx.pendingWires))
+        self.assertTrue(all(w.IsClosed() for w in r.ctx.pendingWires))
+        self.assertAlmostEqual(512 - 16, r.cutThruAll().val().Volume(), places=5)
+
+        # closed polygon sharing an edge with the y axis cuts like the open profile
+        def half(w):
+            return (
+                w.move(0, -3).hLine(-3).vLine(1).line(1, 1).line(1, 2).vLine(1).hLine(1)
+            )
+
+        closed = half(base()).close().mirrorY().cutThruAll()
+        opened = half(base()).mirrorY().cutThruAll()
+        self.assertAlmostEqual(opened.val().Volume(), closed.val().Volume(), places=5)
+
+        # same for mirrorX
+        r = base().vLine(-2).hLine(1).close().mirrorX().cutThruAll()
+        self.assertAlmostEqual(512 - 16, r.val().Volume(), places=5)
+
+        # open profiles are still joined into a single wire
+        r = Workplane().lineTo(2, 2).threePointArc((3, 1), (2, 0)).mirrorX()
+        self.assertEqual(1, len(r.ctx.pendingWires))
+
     # TODO: Re-work testIbeam test below now that chaining works
     # TODO: Add toLocalCoords and toWorldCoords tests
 

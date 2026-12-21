@@ -2226,21 +2226,11 @@ class Workplane(object):
              s = Workplane().lineTo(2, 2).threePointArc((3, 1), (2, 0)).mirrorX().extrude(0.25)
 
         Produces a flat, heart shaped object
+
+        A wire that is already closed is kept as is and its mirror image is added
+        as a separate closed wire.
         """
-        # convert edges to a wire, if there are pending edges
-        n = self.wire(forConstruction=False)
-
-        # attempt to consolidate wires together.
-        consolidated = n.consolidateWires()
-
-        mirroredWires = self.plane.mirrorInPlane(consolidated.wires().vals(), "Y")
-
-        for w in mirroredWires:
-            consolidated.objects.append(w)
-            consolidated._addPendingWire(w)
-
-        # attempt again to consolidate all of the wires
-        return consolidated.consolidateWires()
+        return self._mirrorPendingWires("Y")
 
     def mirrorX(self: T) -> T:
         """
@@ -2252,21 +2242,49 @@ class Workplane(object):
         and finally joined into a new wire
 
         Typically used to make creating wires with symmetry easier.
+
+        A wire that is already closed is kept as is and its mirror image is added
+        as a separate closed wire.
+        """
+        return self._mirrorPendingWires("X")
+
+    def _mirrorPendingWires(self: T, axis: Literal["X", "Y"]) -> T:
+        """
+        Mirror the pending edges and wires around the given axis of the workplane plane.
+
+        Open wires are joined with their mirror image into as few wires as possible.
+        Closed wires are complete profiles, so their mirror image is added as a
+        separate wire: joining a closed profile that touches the axis with its
+        mirror image would produce a self-intersecting wire.
         """
         # convert edges to a wire, if there are pending edges
         n = self.wire(forConstruction=False)
 
         # attempt to consolidate wires together.
         consolidated = n.consolidateWires()
+        wires = cast(List[Wire], consolidated.wires().vals())
 
-        mirroredWires = self.plane.mirrorInPlane(consolidated.wires().vals(), "X")
+        closed = [w for w in wires if w.IsClosed()]
+        if not closed:
+            for w in self.plane.mirrorInPlane(wires, axis):
+                consolidated.objects.append(w)
+                consolidated._addPendingWire(w)
 
-        for w in mirroredWires:
-            consolidated.objects.append(w)
-            consolidated._addPendingWire(w)
+            # attempt again to consolidate all of the wires
+            return consolidated.consolidateWires()
 
-        # attempt again to consolidate all of the wires
-        return consolidated.consolidateWires()
+        rv = closed + self.plane.mirrorInPlane(closed, axis)
+
+        opened = [w for w in wires if not w.IsClosed()]
+        if opened:
+            rv.extend(Wire.combine(opened + self.plane.mirrorInPlane(opened, axis)))
+
+        r = consolidated.newObject(rv)
+        r.ctx.pendingWires = list(rv)
+        r.ctx.pendingEdges = []
+        r.ctx.firstPoint = None
+
+        return r
 
     def _addPendingEdge(self, edge: Edge) -> None:
         """
