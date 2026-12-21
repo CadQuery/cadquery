@@ -10,6 +10,7 @@ from typing import (
     List,
     cast,
     TYPE_CHECKING,
+    NamedTuple,
 )
 from typing_extensions import Protocol, Self
 from math import degrees, radians
@@ -23,6 +24,9 @@ from OCP.XCAFDoc import (
     XCAFDoc_ColorGen,
     XCAFDoc_Material,
     XCAFDoc_VisMaterial,
+    XCAFDoc_VisMaterialPBR,
+    XCAFDoc_VisMaterialTool,
+    XCAFDoc_VisMaterialCommon,
 )
 from OCP.XCAFApp import XCAFApp_Application
 from OCP.BinXCAFDrivers import BinXCAFDrivers
@@ -37,7 +41,7 @@ from OCP.Quantity import (
     Quantity_TOC_RGB,
 )
 from OCP.BRepAlgoAPI import BRepAlgoAPI_Fuse
-from OCP.collections import List_TopoDS_Shape as TopTools_ListOfShape
+from OCP.collections import List_TopoDS_Shape as TopTools_ListOfShape, Vec3_float
 from OCP.BOPAlgo import BOPAlgo_GlueEnum, BOPAlgo_Builder
 from OCP.TopoDS import TopoDS_Shape
 from OCP.gp import gp_EulerSequence
@@ -52,129 +56,6 @@ if TYPE_CHECKING:
 
 # type definitions
 AssemblyObjects = Union[Shape, Workplane, None]
-
-
-class Material(object):
-    """
-    Wrapper for the OCCT material classes XCAFDoc_Material and XCAFDoc_VisMaterial.
-    XCAFDoc_Material is focused on physical material properties and
-    XCAFDoc_VisMaterial is for visual properties to be used when rendering.
-    """
-
-    wrapped: XCAFDoc_Material
-    wrapped_vis: XCAFDoc_VisMaterial
-
-    def __init__(self, name: str | None = None, **kwargs):
-        """
-        Can be passed an arbitrary string name for the material along with keyword
-        arguments defining some other characteristics of the material. If nothing is
-        passed, arbitrary defaults are used.
-        """
-
-        # Create the default material object and prepare to set a few defaults
-        self.wrapped = XCAFDoc_Material()
-
-        # Default values in case the user did not set any others
-        aName = "Default"
-        aDescription = ""
-        aDensity = 7.85
-        aDensityName = "Mass density"
-        aDensityTypeName = "g/cm^3"
-
-        # See if there are any non-defaults to be set
-        if name:
-            aName = name
-        if "description" in kwargs.keys():
-            aDescription = kwargs["description"]
-        if "density" in kwargs.keys():
-            aDensity = kwargs["density"]
-        if "densityUnit" in kwargs.keys():
-            aDensityTypeName = kwargs["densityUnit"]
-
-        # Set the properties on the material object
-        self.wrapped.Set(
-            TCollection_HAsciiString(aName),
-            TCollection_HAsciiString(aDescription),
-            aDensity,
-            TCollection_HAsciiString(aDensityName),
-            TCollection_HAsciiString(aDensityTypeName),
-        )
-
-        # Create the default visual material object and allow it to be used just with
-        # the OCC layer, for now. When this material class is expanded to include visual
-        # attributes, the OCC docs say that XCAFDoc_VisMaterialTool should be used to
-        # manage those attributes on the XCAFDoc_VisMaterial class.
-        self.wrapped_vis = XCAFDoc_VisMaterial()
-
-    @property
-    def name(self) -> str:
-        """
-        Get the string name of the material.
-        """
-        return self.wrapped.GetName().ToCString()
-
-    @property
-    def description(self) -> str:
-        """
-        Get the string description of the material.
-        """
-        return self.wrapped.GetDescription().ToCString()
-
-    @property
-    def density(self) -> float:
-        """
-        Get the density value of the material.
-        """
-        return self.wrapped.GetDensity()
-
-    @property
-    def densityUnit(self) -> str:
-        """
-        Get the units that the material density is defined in.
-        """
-        return self.wrapped.GetDensValType().ToCString()
-
-    def toTuple(self) -> Tuple[str, str, float, str]:
-        """
-        Convert Material to a tuple.
-        """
-        name = self.name
-        description = self.description
-        density = self.density
-        densityUnit = self.densityUnit
-
-        return (name, description, density, densityUnit)
-
-    def __hash__(self):
-        """
-        Create a unique hash for this material via its tuple.
-        """
-        return hash(self.toTuple())
-
-    def __eq__(self, other):
-        """
-        Check equality of this material against another via its tuple.
-        """
-        return self.toTuple() == other.toTuple()
-
-    def __getstate__(self) -> Tuple[str, str, float, str]:
-        """
-        Allows pickling.
-        """
-        return self.toTuple()
-
-    def __setstate__(self, data: Tuple[str, str, float, str]):
-        """
-        Allows pickling.
-        """
-        self.wrapped = XCAFDoc_Material()
-        self.wrapped.Set(
-            TCollection_HAsciiString(data[0]),
-            TCollection_HAsciiString(data[1]),
-            data[2],
-            TCollection_HAsciiString("Mass density"),
-            TCollection_HAsciiString(data[3]),
-        )
 
 
 class Color(object):
@@ -273,6 +154,342 @@ class Color(object):
         self.wrapped = Quantity_ColorRGBA(*data)
 
 
+class Material(object):
+    """
+    Wrapper for the OCCT material classes XCAFDoc_Material.
+    XCAFDoc_Material is focused on physical material properties.
+    """
+
+    wrapped: XCAFDoc_Material
+
+    def __init__(
+        self,
+        name: str | None = None,
+        color: Color | None = None,
+        metallic: float | None = None,
+        roughness: float | None = None,
+        refractiveIndex: float | None = None,
+        emissiveColor: tuple[float, float, float] | None = None,
+        **kwargs,
+    ):
+        """
+        Can be passed an arbitrary string name for the material along with keyword
+        arguments defining some other characteristics of the material. If nothing is
+        passed, arbitrary defaults are used.
+        """
+
+        # Create the default material object and prepare to set a few defaults
+        self.wrapped = XCAFDoc_Material()
+
+        # Default values in case the user did not set any others
+        aName = "Default"
+        aDescription = ""
+        aDensity = 7.85
+        aDensityName = "Mass density"
+        aDensityTypeName = "g/cm^3"
+
+        # See if there are any non-defaults to be set
+        if name:
+            aName = name
+        if "description" in kwargs.keys():
+            aDescription = kwargs["description"]
+        if "density" in kwargs.keys():
+            aDensity = kwargs["density"]
+        if "densityUnit" in kwargs.keys():
+            aDensityTypeName = kwargs["densityUnit"]
+
+        # Set the properties on the material object
+        self.wrapped.Set(
+            TCollection_HAsciiString(aName),
+            TCollection_HAsciiString(aDescription),
+            aDensity,
+            TCollection_HAsciiString(aDensityName),
+            TCollection_HAsciiString(aDensityTypeName),
+        )
+
+    @property
+    def name(self) -> str:
+        """
+        Get the string name of the material.
+        """
+        return self.wrapped.GetName().ToCString()
+
+    @property
+    def description(self) -> str:
+        """
+        Get the string description of the material.
+        """
+        return self.wrapped.GetDescription().ToCString()
+
+    @property
+    def density(self) -> float:
+        """
+        Get the density value of the material.
+        """
+        return self.wrapped.GetDensity()
+
+    @property
+    def densityUnit(self) -> str:
+        """
+        Get the units that the material density is defined in.
+        """
+        return self.wrapped.GetDensValType().ToCString()
+
+    def toTuple(self) -> Tuple[str, str, float, str]:
+        """
+        Convert Material to a tuple.
+        """
+        name = self.name
+        description = self.description
+        density = self.density
+        densityUnit = self.densityUnit
+
+        return (name, description, density, densityUnit)
+
+    def __hash__(self):
+        """
+        Create a unique hash for this material via its tuple.
+        """
+        return hash(self.toTuple())
+
+    def __eq__(self, other):
+        """
+        Check equality of this material against another via its tuple.
+        """
+        return self.toTuple() == other.toTuple()
+
+    def __getstate__(self) -> Tuple[str, str, float, str]:
+        """
+        Allows pickling.
+        """
+        return self.toTuple()
+
+    def __setstate__(self, data: Tuple[str, str, float, str]):
+        """
+        Allows pickling.
+        """
+        self.wrapped = XCAFDoc_Material()
+        self.wrapped.Set(
+            TCollection_HAsciiString(data[0]),
+            TCollection_HAsciiString(data[1]),
+            data[2],
+            TCollection_HAsciiString("Mass density"),
+            TCollection_HAsciiString(data[3]),
+        )
+
+
+class VisMaterialPBRTuple(NamedTuple):
+    """
+    Helper for (de)serialization of VisMaterialPBR.
+    """
+
+    color: tuple[float, float, float, float]
+    metallic: float
+    roughness: float
+    refractiveIndex: float
+    emissiveColor: tuple[float, float, float]
+
+
+class VisMaterialCommonTuple(NamedTuple):
+    """
+    Helper for (de)serialization of VisMaterialCommon.
+    """
+
+    ambient: tuple[float, float, float]
+    diffuse: tuple[float, float, float]
+    specular: tuple[float, float, float]
+    emissive: tuple[float, float, float]
+    shininess: float
+    transparency: float
+
+
+class VisMaterialTuple(NamedTuple):
+    """
+    Helper for (de)serialization of VisMaterial.
+    """
+
+    name: str | None
+    pbr: VisMaterialPBRTuple | None
+    common: VisMaterialCommonTuple | None
+
+
+def _get_srgb(color: Quantity_Color) -> tuple[float, float, float]:
+    """
+    Private helper for color conversion.
+    """
+
+    return color.Values(Quantity_TOC_sRGB)
+
+
+class VisMaterial(object):
+    """
+    Wrapper for the OCCT vis material class XCAFDoc_VisMaterial.
+    XCAFDoc_VisMaterial encodes visual properties to be used when rendering.
+    """
+
+    wrapped: XCAFDoc_VisMaterial
+
+    def __init__(
+        self,
+        name: str | None = None,
+        color: Color | None = None,
+        metallic: float | None = None,
+        roughness: float | None = None,
+        refractiveIndex: float | None = None,
+        emissiveFactor: tuple[float, float, float] | None = None,
+        ambient: Color | None = None,
+        diffuse: Color | None = None,
+        specular: Color | None = None,
+        emissive: Color | None = None,
+        shininess: float | None = None,
+        transparency: float | None = None,
+    ):
+        # Create the default visual material object and allow it to be used just with
+        # the OCC layer, for now. When this material class is expanded to include visual
+        # attributes, the OCC docs say that XCAFDoc_VisMaterialTool should be used to
+        # manage those attributes on the XCAFDoc_VisMaterial class.
+        self.wrapped = XCAFDoc_VisMaterial()
+
+        if name:
+            self.wrapped.SetRawName(TCollection_HAsciiString(name))
+
+        # construct the PBR material, if relevant
+        if any((color, metallic, roughness, refractiveIndex, emissiveFactor)):
+            pbr = XCAFDoc_VisMaterialPBR()
+
+            if color:
+                pbr.BaseColor = color.wrapped
+            if metallic:
+                pbr.Metallic = metallic  # type: ignore
+            if color:
+                pbr.Roughness = roughness  # type: ignore
+            if refractiveIndex:
+                pbr.RefractionIndex = refractiveIndex  # type: ignore
+            if emissiveFactor:
+                pbr.EmissiveFactor = Vec3_float(*emissiveFactor)  # type: ignore
+
+            self.wrapped.SetPbrMaterial(pbr)
+
+        # construct the common material, if relevant
+        if any((ambient, diffuse, specular, emissive, shininess, transparency)):
+            common = XCAFDoc_VisMaterialCommon()
+
+            if ambient:
+                common.AmbientColor = ambient.wrapped.GetRGB()
+            if diffuse:
+                common.DiffuseColor = diffuse.wrapped.GetRGB()
+            if specular:
+                common.SpecularColor = specular.wrapped.GetRGB()
+            if emissive:
+                common.EmissiveColor = emissive.wrapped.GetRGB()
+            if shininess:
+                common.Shininess = shininess  # type: ignore
+            if transparency:
+                common.Transparency = transparency  # type: ignore
+
+            self.wrapped.SetCommonMaterial(common)
+
+    def toTuple(self) -> VisMaterialTuple:
+        """
+        Convert Material to a tuple.
+        """
+        name = self.wrapped.RawName()
+
+        if self.wrapped.HasPbrMaterial():
+            pbr = self.wrapped.PbrMaterial()
+            color = pbr.BaseColor  # type: ignore
+            ef = pbr.EmissiveFactor  # type: ignore
+            pbr_tup = VisMaterialPBRTuple(
+                (*_get_srgb(color.GetRGB()), color.Alpha()),
+                pbr.Metallic,  # type: ignore
+                pbr.Roughness,  # type: ignore
+                pbr.RefractionIndex,  # type: ignore
+                (ef.x(), ef.y(), ef.z()),
+            )
+        else:
+            pbr_tup = None
+
+        if self.wrapped.HasCommonMaterial():
+            common = self.wrapped.CommonMaterial()
+            common_tup = VisMaterialCommonTuple(
+                _get_srgb(common.AmbientColor),
+                _get_srgb(common.DiffuseColor),
+                _get_srgb(common.SpecularColor),
+                _get_srgb(common.EmissiveColor),
+                common.Shininess,  # type: ignore
+                common.Transparency,  # type: ignore
+            )
+        else:
+            common_tup = None
+
+        return VisMaterialTuple(
+            name.ToCString() if name else None, pbr_tup, common_tup,
+        )
+
+    def __hash__(self):
+        """
+        Create a unique hash for this material via its tuple.
+        """
+        return hash(self.toTuple())
+
+    def __eq__(self, other):
+        """
+        Check equality of this material against another via its tuple.
+        """
+        return self.toTuple() == other.toTuple()
+
+    def __getstate__(self) -> VisMaterialTuple:
+        """
+        Allows pickling.
+        """
+        return self.toTuple()
+
+    def __setstate__(self, data: VisMaterialTuple):
+        """
+        Allows pickling.
+        """
+        self.wrapped = XCAFDoc_VisMaterial()
+
+        if data.name:
+            self.wrapped.SetRawName(TCollection_HAsciiString(data.name))
+
+        data_pbr = data.pbr
+        data_common = data.common
+
+        # construct the PBR material, if relevant
+        if data_pbr:
+            pbr = XCAFDoc_VisMaterialPBR()
+
+            pbr.BaseColor = Color(*data_pbr.color).wrapped
+            pbr.Metallic = data_pbr.metallic  # type: ignore
+            pbr.Roughness = data_pbr.roughness  # type: ignore
+            pbr.RefractionIndex = data_pbr.refractiveIndex  # type: ignore
+            pbr.EmissiveFactor = Vec3_float(*data_pbr.emissiveColor)  # type: ignore
+
+            self.wrapped.SetPbrMaterial(pbr)
+
+        # construct the common material, if relevant
+        if data_common:
+            common = XCAFDoc_VisMaterialCommon()
+
+            common.AmbientColor = Quantity_Color(
+                *data_common.ambient, Quantity_TOC_sRGB
+            )
+            common.DiffuseColor = Quantity_Color(
+                *data_common.diffuse, Quantity_TOC_sRGB
+            )
+            common.SpecularColor = Quantity_Color(
+                *data_common.specular, Quantity_TOC_sRGB
+            )
+            common.EmissiveColor = Quantity_Color(
+                *data_common.emissive, Quantity_TOC_sRGB
+            )
+            common.Shininess = data_common.shininess  # type: ignore
+            common.Transparency = data_common.transparency  # type: ignore
+
+            self.wrapped.SetCommonMaterial(common)
+
+
 class AssemblyProtocol(Protocol):
     def __init__(
         self,
@@ -281,6 +498,7 @@ class AssemblyProtocol(Protocol):
         name: Optional[str] = None,
         color: Optional[Color] = None,
         material: Optional[Material] = None,
+        visMaterial: Optional[VisMaterial] = None,
     ):
         ...
 
@@ -321,6 +539,14 @@ class AssemblyProtocol(Protocol):
         ...
 
     @property
+    def visMaterial(self) -> Optional[VisMaterial]:
+        ...
+
+    @visMaterial.setter
+    def visMaterial(self, value: Optional[VisMaterial]) -> None:
+        ...
+
+    @property
     def obj(self) -> AssemblyObjects:
         ...
 
@@ -352,6 +578,10 @@ class AssemblyProtocol(Protocol):
     def _subshape_layers(self) -> BiDict[Shape, str]:
         ...
 
+    @property
+    def _subshape_vismaterials(self) -> BiDict[Shape, VisMaterial]:
+        ...
+
     @overload
     def add(
         self,
@@ -360,6 +590,7 @@ class AssemblyProtocol(Protocol):
         name: Optional[str] = None,
         color: Optional[Color] = None,
         material: Optional[Union[Material, str]] = None,
+        visMaterial: Optional[VisMaterial] = None,
     ) -> Self:
         ...
 
@@ -371,6 +602,7 @@ class AssemblyProtocol(Protocol):
         name: Optional[str] = None,
         color: Optional[Color] = None,
         material: Optional[Union[Material, str]] = None,
+        visMaterial: Optional[VisMaterial] = None,
         metadata: Optional[Dict[str, Any]] = None,
     ) -> Self:
         ...
@@ -382,6 +614,7 @@ class AssemblyProtocol(Protocol):
         name: Optional[str] = None,
         color: Optional[Color] = None,
         material: Optional[Union[Material, str]] = None,
+        visMaterial: Optional[VisMaterial] = None,
         metadata: Optional[Dict[str, Any]] = None,
         **kwargs: Any,
     ) -> Self:
@@ -396,6 +629,7 @@ class AssemblyProtocol(Protocol):
         name: Optional[str] = None,
         color: Optional[Color] = None,
         layer: Optional[str] = None,
+        visMaterial: Optional[VisMaterial] = None,
     ) -> Self:
         ...
 
@@ -440,6 +674,24 @@ def setMaterial(l: TDF_Label, material: Material, tool):
     )
 
 
+def setVisMaterial(
+    l: TDF_Label,
+    material: VisMaterial,
+    tool: XCAFDoc_VisMaterialTool,
+    unique_materials: dict[VisMaterial, TDF_Label],
+):
+
+    if material in unique_materials:
+        vmat_lab = unique_materials[material]
+    else:
+        vmat_lab = tool.AddMaterial(
+            material.wrapped, material.wrapped.RawName().String()
+        )
+        unique_materials[material] = vmat_lab
+
+    tool.SetShapeMaterial(l, vmat_lab)
+
+
 def toCAF(
     assy: AssemblyProtocol,
     coloredSTEP: bool = False,
@@ -466,11 +718,16 @@ def toCAF(
     ctool = XCAFDoc_DocumentTool.ColorTool_s(doc.Main())
     ltool = XCAFDoc_DocumentTool.LayerTool_s(doc.Main())
     mtool = XCAFDoc_DocumentTool.MaterialTool_s(doc.Main())
+    vmtool = XCAFDoc_DocumentTool.VisMaterialTool_s(doc.Main())
 
     # used to store labels with unique part-color combinations
     unique_objs: Dict[Tuple[Color | None, AssemblyObjects], TDF_Label] = {}
+
     # used to cache unique, possibly meshed, compounds; allows to avoid redundant meshing operations if same object is referenced multiple times in an assy
     compounds: Dict[AssemblyObjects, Compound] = {}
+
+    # used to store unique materials
+    unique_vismaterials: Dict[VisMaterial, TDF_Label] = {}
 
     def _toCAF(el: AssemblyProtocol, ancestor: TDF_Label | None) -> TDF_Label:
 
@@ -484,6 +741,9 @@ def toCAF(
 
         # define the current material
         current_material = el.material if el.material else None
+
+        # define the current material
+        current_vismaterial = el.visMaterial if el.visMaterial else None
 
         # add a leaf with the actual part if needed
         if el.obj:
@@ -516,13 +776,23 @@ def toCAF(
                 if current_material:
                     setMaterial(lab, current_material, mtool)
 
+                # Handle vis materials when exporting to STEP
+                if current_vismaterial:
+                    setVisMaterial(
+                        lab, current_vismaterial, vmtool, unique_vismaterials
+                    )
+
             # handle subshape names/colors/layers
             subshape_colors = el._subshape_colors
             subshape_names = el._subshape_names
             subshape_layers = el._subshape_layers
+            subshape_vismaterials = el._subshape_vismaterials
 
             for k in (
-                subshape_colors.keys() | subshape_names.keys() | subshape_layers.keys()
+                subshape_colors.keys()
+                | subshape_names.keys()
+                | subshape_layers.keys()
+                | subshape_vismaterials.keys()
             ):
 
                 subshape_label = tool.AddSubShape(lab, k.wrapped)
@@ -548,6 +818,15 @@ def toCAF(
                         TCollection_ExtendedString(subshape_layers[k])
                     )
                     ltool.SetLayer(subshape_label, layer_label)
+
+                # Add vis material
+                if k in subshape_vismaterials:
+                    setVisMaterial(
+                        subshape_label,
+                        subshape_vismaterials[k],
+                        vmtool,
+                        unique_vismaterials,
+                    )
 
             if el.children:
                 lab = tool.AddComponent(subassy, lab, TopLoc_Location())

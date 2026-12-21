@@ -37,7 +37,7 @@ from .selectors import (
 )
 from .sketch import Sketch
 from .cq import CQ, Workplane
-from .assembly import Assembly, Color, Constraint, Material
+from .assembly import Assembly, Color, Constraint, Material, VisMaterial
 from .types import UnitLiterals
 from . import selectors
 from . import plugins
@@ -50,6 +50,7 @@ __all__ = [
     "Color",
     "Constraint",
     "Material",
+    "VisMaterial",
     "plugins",
     "selectors",
     "Plane",

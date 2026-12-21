@@ -1700,6 +1700,35 @@ def test_colors_assy1(assy_fixture, request, tmpdir, kind):
     check_assy(assy, assy_i)
 
 
+def test_vismaterials(tmpdir):
+    # Test vis materials not attached to an assembly
+    mat_0 = cq.VisMaterial()
+    mat_1 = cq.VisMaterial("mat1", cq.Color("red"), 0.5, 0.5, 1.1, (1.0, 1.0, 0.0))
+    mat_2 = cq.VisMaterial("mat1", cq.Color("red"), 0.5, 0.5, 1.1, (1.0, 1.0, 0.0))
+    mat_3 = cq.VisMaterial("mat3", cq.Color("blue"), 0.7, 0.7, 1.3, (1.0, 1.0, 0.0))
+    mat_4 = cq.VisMaterial("mat4", diffuse=cq.Color("green"))
+    mat_5 = cq.VisMaterial("mat5", specular=cq.Color("green"), shininess=0.9)
+
+    assert mat_0 != mat_1
+    assert mat_1 == mat_2
+    assert hash(mat_1) == hash(mat_2)
+    assert mat_4 != mat_5
+
+    mat_0.__setstate__(mat_1.__getstate__())
+    assert mat_0 == mat_1
+
+    mat_0.__setstate__(mat_4.__getstate__())
+    assert mat_0 == mat_4
+
+    # Add the object to the assembly with the material
+    assy = cq.Assembly()
+    assy.add(box(1, 1, 1), name="b", visMaterial=mat_4)
+    assy["b"].addSubshape(assy.b.obj.faces(">Z"), visMaterial=mat_5)
+
+    with chdir(tmpdir):
+        assy.export("vismat_assy.step")
+
+
 def test_materials():
     # Test a default material not attached to an assembly
     mat_0 = cq.Material()
@@ -1730,9 +1759,6 @@ def test_materials():
     assert assy.children[1].material.description == "Test material"
     assert assy.children[1].material.density == 1.0
     assert assy.children[1].material.densityUnit == "lb/in^3"
-
-    # The visualization material is left for later expansion
-    assert assy.children[1].material.wrapped_vis.IsEmpty()
 
     # Test the ability to convert a material to a tuple
     assert mat_2.toTuple() == ("test", "Test material", 1.0, "lb/in^3")
