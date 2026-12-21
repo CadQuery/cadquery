@@ -327,7 +327,7 @@ class VisMaterial(object):
             if color:
                 pbr.Roughness = roughness  # type: ignore
             if refractiveIndex:
-                pbr.RefractiveIndex = refractiveIndex  # type: ignore
+                pbr.RefractionIndex = refractiveIndex  # type: ignore
             if emissiveColor:
                 pbr.EmissiveFactor = Vec3_float(*emissiveColor)  # type: ignore
 
@@ -339,15 +339,16 @@ class VisMaterial(object):
         """
         name = self.wrapped.RawName()
         pbr = self.wrapped.PbrMaterial()
-        color = pbr.BaseColor()  # type: ignore
+        color = pbr.BaseColor  # type: ignore
+        ef = pbr.EmissiveFactor  # type: ignore
 
         return VisMaterialTuple(
             name.ToCString() if name else None,
             (*color.GetRGB().Values(Quantity_TOC_sRGB), color.Alpha()),
             pbr.Metallic,  # type: ignore
             pbr.Roughness,  # type: ignore
-            pbr.RefractiveIndex,  # type: ignore
-            tuple(pbr.EmissiveFactor),  # type: ignore
+            pbr.RefractionIndex,  # type: ignore
+            (ef.x(), ef.y(), ef.z()),
         )
 
     def __hash__(self):
@@ -383,7 +384,7 @@ class VisMaterial(object):
         pbr.BaseColor = Color(*data.color).wrapped
         pbr.Metallic = data.metallic  # type: ignore
         pbr.Roughness = data.roughness  # type: ignore
-        pbr.RefractiveIndex = data.refractiveIndex  # type: ignore
+        pbr.RefractionIndex = data.refractiveIndex  # type: ignore
         pbr.EmissiveFactor = Vec3_float(*data.emissiveColor)  # type: ignore
 
         self.wrapped.SetPbrMaterial(pbr)

@@ -105,6 +105,7 @@ def exportAssembly(
     fuzzy_tol = kwargs["fuzzy_tol"] if "fuzzy_tol" in kwargs else None
     glue = kwargs["glue"] if "glue" in kwargs else False
     name_geometries = kwargs.get("name_geometries", False)
+    common_material = kwargs.get("common_material", False)
 
     # Handle the doc differently based on which mode we are using
     if mode == "fused":
@@ -117,6 +118,7 @@ def exportAssembly(
     writer.SetColorMode(True)
     writer.SetLayerMode(True)
     writer.SetNameMode(True)
+    writer.SetVisualMaterialMode(False)
 
     Interface_Static.SetIVal_s("write.surfacecurve.mode", pcurves)
     Interface_Static.SetIVal_s("write.precision.mode", precision_mode)

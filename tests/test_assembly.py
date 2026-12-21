@@ -1700,6 +1700,30 @@ def test_colors_assy1(assy_fixture, request, tmpdir, kind):
     check_assy(assy, assy_i)
 
 
+def test_vismaterials(tmpdir):
+    # Test vis materials not attached to an assembly
+    mat_0 = cq.VisMaterial()
+    mat_1 = cq.VisMaterial("mat1", cq.Color("red"), 0.5, 0.5, 1.1, (1.0, 1.0, 0.0))
+    mat_2 = cq.VisMaterial("mat1", cq.Color("red"), 0.5, 0.5, 1.1, (1.0, 1.0, 0.0))
+    mat_3 = cq.VisMaterial("mat3", cq.Color("blue"), 0.7, 0.7, 1.3, (1.0, 1.0, 0.0))
+
+    assert mat_0 != mat_1
+    assert mat_1 == mat_2
+    assert hash(mat_1) == hash(mat_2)
+
+    mat_0.__setstate__(mat_1.__getstate__())
+
+    assert mat_0 == mat_1
+
+    # Add the object to the assembly with the material
+    assy = cq.Assembly()
+    assy.add(box(1, 1, 1), name="b", visMaterial=mat_1)
+    assy["b"].addSubshape(assy.b.obj.faces(">Z"), visMaterial=mat_3)
+
+    with tmpdir:
+        assy.export("vismat_assy.step")
+
+
 def test_materials():
     # Test a default material not attached to an assembly
     mat_0 = cq.Material()
