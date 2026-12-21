@@ -27,7 +27,7 @@ from .occ_impl.shapes import (
     History,
 )
 from .occ_impl.geom import Location
-from .occ_impl.assembly import Color, Material
+from .occ_impl.assembly import Color, Material, VisMaterial
 from .occ_impl.solver import (
     ConstraintKind,
     ConstraintSolver,
@@ -100,6 +100,7 @@ class Assembly(object):
     name: str
     color: Optional[Color]
     material: Optional[Material]
+    visMaterial: Optional[VisMaterial]
     metadata: Dict[str, Any]
 
     obj: AssemblyObjects
@@ -113,6 +114,7 @@ class Assembly(object):
     _subshape_names: BiDict[Shape, str]
     _subshape_colors: BiDict[Shape, Color]
     _subshape_layers: BiDict[Shape, str]
+    _subshape_vismaterials: BiDict[Shape, VisMaterial]
 
     _solve_result: Optional[Dict[str, Any]]
 
@@ -123,6 +125,7 @@ class Assembly(object):
         name: Optional[str] = None,
         color: Optional[Color] = None,
         material: Optional[Material] = None,
+        visMaterial: Optional[VisMaterial] = None,
         metadata: Optional[Dict[str, Any]] = None,
     ):
         """
@@ -132,7 +135,8 @@ class Assembly(object):
         :param loc: location of the root object (default: None, interpreted as identity transformation)
         :param name: unique name of the root object (default: None, resulting in an UUID being generated)
         :param color: color of the added object (default: None)
-        :param material: material (for visual and/or physical properties) of the added object (default: None)
+        :param material: material physical properties of the added object (default: None)
+        :param visMaterial: material for visual  properties of the added object (default: None)
         :param metadata: a store for user-defined metadata (default: None)
         :return: An Assembly object.
 
@@ -153,6 +157,7 @@ class Assembly(object):
         self.name = name if name else str(uuid())
         self.color = color if color else None
         self.material = material if material else None
+        self.visMaterial = visMaterial if visMaterial else None
         self.metadata = metadata if metadata else {}
         self.parent = None
 
@@ -165,6 +170,7 @@ class Assembly(object):
         self._subshape_names = BiDict()
         self._subshape_colors = BiDict()
         self._subshape_layers = BiDict()
+        self._subshape_vismaterials = BiDict()
 
     def _copy(self) -> "Assembly":
         """
@@ -172,12 +178,19 @@ class Assembly(object):
         """
 
         rv = self.__class__(
-            self.obj, self.loc, self.name, self.color, self.material, self.metadata
+            self.obj,
+            self.loc,
+            self.name,
+            self.color,
+            self.material,
+            self.visMaterial,
+            self.metadata,
         )
 
         rv._subshape_colors = BiDict(self._subshape_colors)
         rv._subshape_names = BiDict(self._subshape_names)
         rv._subshape_layers = BiDict(self._subshape_layers)
+        rv._subshape_vismaterials = BiDict(self._subshape_vismaterials)
 
         for ch in self.children:
             ch_copy = ch._copy()
@@ -201,6 +214,7 @@ class Assembly(object):
         name: Optional[str] = None,
         color: Optional[Color] = None,
         material: Optional[Union[Material, str]] = None,
+        visMaterial: Optional[VisMaterial] = None,
     ) -> Self:
         """
         Add a subassembly to the current assembly.
@@ -223,6 +237,7 @@ class Assembly(object):
         name: Optional[str] = None,
         color: Optional[Color] = None,
         material: Optional[Union[Material, str]] = None,
+        visMaterial: Optional[VisMaterial] = None,
         metadata: Optional[Dict[str, Any]] = None,
     ) -> Self:
         """
@@ -261,6 +276,9 @@ class Assembly(object):
             subassy.color = kwargs["color"] if kwargs.get("color") else arg.color
             subassy.material = _ensure_material(
                 kwargs["material"] if kwargs.get("material") else arg.material
+            )
+            subassy.visMaterial = (
+                kwargs["visMaterial"] if kwargs.get("visMaterial") else arg.visMaterial
             )
             subassy.metadata = (
                 kwargs["metadata"] if kwargs.get("metadata") else arg.metadata
@@ -773,6 +791,7 @@ class Assembly(object):
         name: Optional[str] = None,
         color: Optional[Color] = None,
         layer: Optional[str] = None,
+        visMaterial: Optional[VisMaterial] = None,
     ) -> "Assembly":
         """
         Handles name, color and layer metadata for subshapes.
@@ -781,6 +800,7 @@ class Assembly(object):
         :param name: The name to assign to the subshape.
         :param color: The color to assign to the subshape.
         :param layer: The layer to assign to the subshape.
+        :param visMaterial: The visual material to assign to the subshape.
         :return: The modified assembly.
         """
 
@@ -811,6 +831,8 @@ class Assembly(object):
             assy._subshape_colors[s] = color
         if layer:
             assy._subshape_layers[s] = layer
+        if visMaterial:
+            assy._subshape_vismaterials[s] = visMaterial
 
         return self
 

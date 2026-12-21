@@ -1731,9 +1731,6 @@ def test_materials():
     assert assy.children[1].material.density == 1.0
     assert assy.children[1].material.densityUnit == "lb/in^3"
 
-    # The visualization material is left for later expansion
-    assert assy.children[1].material.wrapped_vis.IsEmpty()
-
     # Test the ability to convert a material to a tuple
     assert mat_2.toTuple() == ("test", "Test material", 1.0, "lb/in^3")
 
