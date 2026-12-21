@@ -26,6 +26,7 @@ from OCP.XCAFDoc import (
     XCAFDoc_VisMaterial,
     XCAFDoc_VisMaterialPBR,
     XCAFDoc_VisMaterialTool,
+    XCAFDoc_VisMaterialCommon,
 )
 from OCP.XCAFApp import XCAFApp_Application
 from OCP.BinXCAFDrivers import BinXCAFDrivers
@@ -277,17 +278,47 @@ class Material(object):
         )
 
 
+class VisMaterialPBRTuple(NamedTuple):
+    """
+    Helper for (de)serialization of VisMaterialPBR.
+    """
+
+    color: tuple[float, float, float, float]
+    metallic: float
+    roughness: float
+    refractiveIndex: float
+    emissiveColor: tuple[float, float, float]
+
+
+class VisMaterialCommonTuple(NamedTuple):
+    """
+    Helper for (de)serialization of VisMaterialCommon.
+    """
+
+    ambient: tuple[float, float, float]
+    diffuse: tuple[float, float, float]
+    specular: tuple[float, float, float]
+    emissive: tuple[float, float, float]
+    shininess: float
+    transparency: float
+
+
 class VisMaterialTuple(NamedTuple):
     """
     Helper for (de)serialization of VisMaterial.
     """
 
     name: str | None
-    color: tuple[float, float, float, float]
-    metallic: float
-    roughness: float
-    refractiveIndex: float
-    emissiveColor: tuple[float, float, float]
+    pbr: VisMaterialPBRTuple | None
+    common: VisMaterialCommonTuple | None
+
+
+def _get_srgb(color: Quantity_Color) -> tuple[float, float, float]:
+    """
+    Private helper for color conversion.
+    """
+
+    return color.Values(Quantity_TOC_sRGB)
 
 
 class VisMaterial(object):
@@ -305,7 +336,13 @@ class VisMaterial(object):
         metallic: float | None = None,
         roughness: float | None = None,
         refractiveIndex: float | None = None,
-        emissiveColor: tuple[float, float, float] | None = None,
+        emissiveFactor: tuple[float, float, float] | None = None,
+        ambient: Color | None = None,
+        diffuse: Color | None = None,
+        specular: Color | None = None,
+        emissive: Color | None = None,
+        shininess: float | None = None,
+        transparency: float | None = None,
     ):
         # Create the default visual material object and allow it to be used just with
         # the OCC layer, for now. When this material class is expanded to include visual
@@ -317,7 +354,7 @@ class VisMaterial(object):
             self.wrapped.SetRawName(TCollection_HAsciiString(name))
 
         # construct the PBR material, if relevant
-        if any((color, metallic, roughness, refractiveIndex, emissiveColor)):
+        if any((color, metallic, roughness, refractiveIndex, emissiveFactor)):
             pbr = XCAFDoc_VisMaterialPBR()
 
             if color:
@@ -328,27 +365,65 @@ class VisMaterial(object):
                 pbr.Roughness = roughness  # type: ignore
             if refractiveIndex:
                 pbr.RefractionIndex = refractiveIndex  # type: ignore
-            if emissiveColor:
-                pbr.EmissiveFactor = Vec3_float(*emissiveColor)  # type: ignore
+            if emissiveFactor:
+                pbr.EmissiveFactor = Vec3_float(*emissiveFactor)  # type: ignore
 
             self.wrapped.SetPbrMaterial(pbr)
+
+        # construct the common material, if relevant
+        if any((ambient, diffuse, specular, emissive, shininess, transparency)):
+            common = XCAFDoc_VisMaterialCommon()
+
+            if ambient:
+                common.AmbientColor = ambient.wrapped.GetRGB()
+            if diffuse:
+                common.DiffuseColor = diffuse.wrapped.GetRGB()
+            if specular:
+                common.SpecularColor = specular.wrapped.GetRGB()
+            if emissive:
+                common.EmissiveColor = emissive.wrapped.GetRGB()
+            if shininess:
+                common.Shininess = shininess  # type: ignore
+            if transparency:
+                common.Transparency = transparency  # type: ignore
+
+            self.wrapped.SetCommonMaterial(common)
 
     def toTuple(self) -> VisMaterialTuple:
         """
         Convert Material to a tuple.
         """
         name = self.wrapped.RawName()
-        pbr = self.wrapped.PbrMaterial()
-        color = pbr.BaseColor  # type: ignore
-        ef = pbr.EmissiveFactor  # type: ignore
+
+        if self.wrapped.HasPbrMaterial():
+            pbr = self.wrapped.PbrMaterial()
+            color = pbr.BaseColor  # type: ignore
+            ef = pbr.EmissiveFactor  # type: ignore
+            pbr_tup = VisMaterialPBRTuple(
+                (*_get_srgb(color.GetRGB()), color.Alpha()),
+                pbr.Metallic,  # type: ignore
+                pbr.Roughness,  # type: ignore
+                pbr.RefractionIndex,  # type: ignore
+                (ef.x(), ef.y(), ef.z()),
+            )
+        else:
+            pbr_tup = None
+
+        if self.wrapped.HasCommonMaterial():
+            common = self.wrapped.CommonMaterial()
+            common_tup = VisMaterialCommonTuple(
+                _get_srgb(common.AmbientColor),
+                _get_srgb(common.DiffuseColor),
+                _get_srgb(common.SpecularColor),
+                _get_srgb(common.EmissiveColor),
+                common.Shininess,  # type: ignore
+                common.Transparency,  # type: ignore
+            )
+        else:
+            common_tup = None
 
         return VisMaterialTuple(
-            name.ToCString() if name else None,
-            (*color.GetRGB().Values(Quantity_TOC_sRGB), color.Alpha()),
-            pbr.Metallic,  # type: ignore
-            pbr.Roughness,  # type: ignore
-            pbr.RefractionIndex,  # type: ignore
-            (ef.x(), ef.y(), ef.z()),
+            name.ToCString() if name else None, pbr_tup, common_tup,
         )
 
     def __hash__(self):
@@ -378,16 +453,41 @@ class VisMaterial(object):
         if data.name:
             self.wrapped.SetRawName(TCollection_HAsciiString(data.name))
 
+        data_pbr = data.pbr
+        data_common = data.common
+
         # construct the PBR material, if relevant
-        pbr = XCAFDoc_VisMaterialPBR()
+        if data_pbr:
+            pbr = XCAFDoc_VisMaterialPBR()
 
-        pbr.BaseColor = Color(*data.color).wrapped
-        pbr.Metallic = data.metallic  # type: ignore
-        pbr.Roughness = data.roughness  # type: ignore
-        pbr.RefractionIndex = data.refractiveIndex  # type: ignore
-        pbr.EmissiveFactor = Vec3_float(*data.emissiveColor)  # type: ignore
+            pbr.BaseColor = Color(*data_pbr.color).wrapped
+            pbr.Metallic = data_pbr.metallic  # type: ignore
+            pbr.Roughness = data_pbr.roughness  # type: ignore
+            pbr.RefractionIndex = data_pbr.refractiveIndex  # type: ignore
+            pbr.EmissiveFactor = Vec3_float(*data_pbr.emissiveColor)  # type: ignore
 
-        self.wrapped.SetPbrMaterial(pbr)
+            self.wrapped.SetPbrMaterial(pbr)
+
+        # construct the common material, if relevant
+        if data_common:
+            common = XCAFDoc_VisMaterialCommon()
+
+            common.AmbientColor = Quantity_Color(
+                *data_common.ambient, Quantity_TOC_sRGB
+            )
+            common.DiffuseColor = Quantity_Color(
+                *data_common.diffuse, Quantity_TOC_sRGB
+            )
+            common.SpecularColor = Quantity_Color(
+                *data_common.specular, Quantity_TOC_sRGB
+            )
+            common.EmissiveColor = Quantity_Color(
+                *data_common.emissive, Quantity_TOC_sRGB
+            )
+            common.Shininess = data_common.shininess  # type: ignore
+            common.Transparency = data_common.transparency  # type: ignore
+
+            self.wrapped.SetCommonMaterial(common)
 
 
 class AssemblyProtocol(Protocol):

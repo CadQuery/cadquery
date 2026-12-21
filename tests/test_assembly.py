@@ -1706,21 +1706,26 @@ def test_vismaterials(tmpdir):
     mat_1 = cq.VisMaterial("mat1", cq.Color("red"), 0.5, 0.5, 1.1, (1.0, 1.0, 0.0))
     mat_2 = cq.VisMaterial("mat1", cq.Color("red"), 0.5, 0.5, 1.1, (1.0, 1.0, 0.0))
     mat_3 = cq.VisMaterial("mat3", cq.Color("blue"), 0.7, 0.7, 1.3, (1.0, 1.0, 0.0))
+    mat_4 = cq.VisMaterial("mat4", diffuse=cq.Color("green"))
+    mat_5 = cq.VisMaterial("mat5", specular=cq.Color("green"), shininess=0.9)
 
     assert mat_0 != mat_1
     assert mat_1 == mat_2
     assert hash(mat_1) == hash(mat_2)
+    assert mat_4 != mat_5
 
     mat_0.__setstate__(mat_1.__getstate__())
-
     assert mat_0 == mat_1
+
+    mat_0.__setstate__(mat_4.__getstate__())
+    assert mat_0 == mat_4
 
     # Add the object to the assembly with the material
     assy = cq.Assembly()
-    assy.add(box(1, 1, 1), name="b", visMaterial=mat_1)
-    assy["b"].addSubshape(assy.b.obj.faces(">Z"), visMaterial=mat_3)
+    assy.add(box(1, 1, 1), name="b", visMaterial=mat_4)
+    assy["b"].addSubshape(assy.b.obj.faces(">Z"), visMaterial=mat_5)
 
-    with tmpdir:
+    with chdir(tmpdir):
         assy.export("vismat_assy.step")
 
 
