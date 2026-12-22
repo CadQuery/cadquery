@@ -528,7 +528,7 @@ class Shape(object):
 
     def exportStep(
         self,
-        fileName: str,
+        fileName: str | BytesIO,
         unit: UnitLiterals = "MM",
         outputUnit: UnitLiterals | None = None,
         **kwargs: Any,
@@ -537,8 +537,8 @@ class Shape(object):
         Export this shape to a STEP file.
         kwargs is used to provide additional optional keyword arguments to configure the exporter.
 
-        :param fileName: Path and filename for writing.
-        :type fileName: str
+        :param fileName: Path and filename for writing, or a binary stream.
+        :type fileName: str or BytesIO
         :param unit: The internal unit of the model's geometry values. Default "MM".
         :type unit: UnitLiterals
         :param outputUnit: The unit to use in the STEP file header. If None, defaults to the value of ``unit``.
@@ -567,6 +567,9 @@ class Shape(object):
             "write.step.unit", outputUnit if outputUnit is not None else unit.upper()
         )
         writer.Transfer(self.wrapped, STEPControl_AsIs)
+
+        if isinstance(fileName, BytesIO):
+            return writer.WriteStream(fileName)
 
         return writer.Write(fileName)
 
@@ -613,6 +616,26 @@ class Shape(object):
         BinTools.Read_s(s, f)
 
         return cls.cast(s)
+
+    def __cad_interface__(self, *, accept: Sequence[str] | None = None) -> dict:
+        """
+        Hand this shape to another Python CAD tool.
+
+        Implements the ``__cad_interface__`` protocol
+        (https://github.com/DavidMStraub/cad-interface), by which tools such as
+        meshers, viewers or other CAD libraries read shapes without depending on
+        CadQuery. The tool calls this method, not the user.
+
+        :param accept: Formats the caller can read, most preferred first:
+            ``"ocp"``, ``"brep_binary"``, ``"brep_text"`` or ``"step"``. Others are
+            skipped. Default None, the first of these.
+        :return: Dict holding the shape in the first acceptable format.
+        :raises ValueError: If no format in ``accept`` is supported.
+        """
+
+        from .cad_interface import shapeToDict
+
+        return shapeToDict(self, accept)
 
     @classmethod
     def importStep(cls, fileName: str, unit: UnitLiterals = "MM") -> Shape:

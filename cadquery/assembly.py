@@ -1,3 +1,4 @@
+from collections.abc import Sequence
 from functools import reduce
 from typing import (
     Union,
@@ -28,6 +29,7 @@ from .occ_impl.shapes import (
 )
 from .occ_impl.geom import Location
 from .occ_impl.assembly import Color, Material
+from .occ_impl.cad_interface import assemblyToDict
 from .occ_impl.solver import (
     ConstraintKind,
     ConstraintSolver,
@@ -757,6 +759,25 @@ class Assembly(object):
         shapes.extend((child.toCompound() for child in self.children))
 
         return Compound.makeCompound(shapes).locate(self.loc)
+
+    def __cad_interface__(self, *, accept: Optional[Sequence[str]] = None) -> dict:
+        """
+        Hand this assembly to another Python CAD tool.
+
+        Implements the ``__cad_interface__`` protocol
+        (https://github.com/DavidMStraub/cad-interface), by which tools such as
+        meshers, viewers or other CAD libraries read assemblies without depending
+        on CadQuery. The tool calls this method, not the user.
+
+        :param accept: Formats the caller can read, most preferred first:
+            ``"ocp"``, ``"brep_binary"``, ``"brep_text"`` or ``"step"``. Others are
+            skipped. Default None, the first of these.
+        :return: Dict holding the tree of names, locations and colors, and each
+            shape once in the first acceptable format.
+        :raises ValueError: If no format in ``accept`` is supported.
+        """
+
+        return assemblyToDict(self, accept)
 
     def _repr_javascript_(self):
         """
