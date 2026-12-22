@@ -1,6 +1,9 @@
-from typing import Dict, List, Tuple, Union, Iterable, Set
-from math import pi, sin, cos, atan2, sqrt, inf, degrees
-from numpy import lexsort, argmin
+from typing import Dict, List, Tuple, Union, Iterable, Optional, Set
+from bisect import bisect_left, bisect_right
+from itertools import product
+from math import pi, sin, cos, atan2, sqrt, inf, degrees, radians, floor
+from numpy import argmin
+from OCP.Precision import Precision
 
 from .occ_impl.shapes import Edge, Wire, wire
 from .occ_impl.geom import Vector
@@ -18,8 +21,9 @@ Points = List["Point"]
 Entity = Union["Arc", "Point"]
 Hull = List[Union["Arc", "Point", "Segment"]]
 
-# minimum arc span; below this makeCircle would return a full circle
-TOL = 1e-9
+# angular tolerance in radians
+TOL = radians(1e-9)
+EPS = Precision.Confusion_s()
 
 
 class Point:
@@ -77,6 +81,23 @@ class Arc:
         self.e = Point(c.x + r * cos(a2), c.y + r * sin(a2))
         self.ac = 2 * pi - (a1 - a2)
 
+    def is_circle(self) -> bool:
+
+        return self.a2 - self.a1 == 2 * pi
+
+    def covers(self, angle: float) -> bool:
+
+        delta = (angle - self.a1) % (2 * pi)
+        return delta <= self.a2 - self.a1 + TOL or delta >= 2 * pi - TOL
+
+    def passes(self, p: Point) -> bool:
+
+        dx, dy = p.x - self.c.x, p.y - self.c.y
+
+        return abs(sqrt(dx ** 2 + dy ** 2) - self.r) <= EPS and self.covers(
+            atan2p(dx, dy)
+        )
+
 
 def atan2p(x, y):
 
@@ -88,71 +109,148 @@ def atan2p(x, y):
     return rv
 
 
+def arc_bounds(e: Edge, c: Point) -> Tuple[float, float]:
+
+    if e.IsClosed():
+        return 0.0, 2 * pi
+
+    t1, tm, t2 = (
+        atan2p(v.x - c.x, v.y - c.y)
+        for v in (e.startPoint(), e.positionAt(0.5), e.endPoint())
+    )
+
+    if (tm - t1) % (2 * pi) > (t2 - t1) % (2 * pi):
+        t1, t2 = t2, t1
+
+    return t1, t1 + (t2 - t1) % (2 * pi)
+
+
+def merge_spans(spans: List[Tuple[float, float]]) -> List[Tuple[float, float]]:
+
+    # Split at zero so that a wrapped arc can overlap several other pieces.
+    pieces = []
+    for a1, a2 in spans:
+        if a2 > 2 * pi:
+            pieces.append((0.0, a2 - 2 * pi))
+            a2 = 2 * pi
+        pieces.append((a1, a2))
+
+    pieces.sort()
+    rv = [pieces[0]]
+
+    for a1, a2 in pieces[1:]:
+        b1, b2 = rv[-1]
+
+        if a1 <= b2 + TOL:
+            rv[-1] = b1, max(a2, b2)
+        else:
+            rv.append((a1, a2))
+
+    if len(rv) > 1 and rv[0][0] + 2 * pi <= rv[-1][1] + TOL:
+        a1, _ = rv.pop()
+        rv[0] = a1, rv[0][1] + 2 * pi
+
+    if rv[0][1] - rv[0][0] >= 2 * pi - TOL:
+        return [(0.0, 2 * pi)]
+
+    return rv
+
+
+Cells = Dict[Tuple[int, ...], Tuple[float, ...]]
+
+
+def match(cells: Cells, *coords: float) -> Tuple[float, ...]:
+
+    # Nearby points or circles can fall on opposite sides of a cell boundary.
+    cell = tuple(floor(x / EPS) for x in coords)
+    if cell in cells:
+        return cells[cell]
+
+    for key in product(*(range(i - 1, i + 2) for i in cell)):
+        other = cells.get(key)
+        if other and all(abs(x - y) <= EPS for x, y in zip(coords, other)):
+            return other
+
+    cells[cell] = coords
+    return coords
+
+
 def convert_and_validate(edges: Iterable[Edge]) -> Tuple[List[Arc], List[Point]]:
 
-    arcs: Dict[Tuple[Point, float], Arc] = {}
-    points: Set[Point] = set()
+    cells: Cells = {}
+    circles: Dict[Tuple[Point, float], List[Tuple[float, float]]] = {}
+    vertices: Set[Point] = set()
 
     for e in edges:
         gt = e.geomType()
 
         if gt == "LINE":
-            p1 = e.startPoint()
-            p2 = e.endPoint()
-
-            points.update((Point(p1.x, p1.y), Point(p2.x, p2.y)))
+            for v in (e.startPoint(), e.endPoint()):
+                vertices.add(Point(v.x, v.y))
 
         elif gt == "CIRCLE":
             c = e.arcCenter()
-            r = e.radius()
-            a1, a2 = e._bounds()
-            p = Point(c.x, c.y)
-
-            if (p, r) in arcs:
-                a = arcs[p, r]
-                a1, a2 = min(a.a1, a1), max(a.a2, a2)
-
-            arcs[p, r] = Arc(p, r, a1, a2)
+            x, y, r = match(cells, c.x, c.y, e.radius())
+            p = Point(x, y)
+            circles.setdefault((p, r), []).append(arc_bounds(e, p))
 
         else:
             raise ValueError("Unsupported geometry {gt}")
 
-    return list(arcs.values()), list(points)
+    if not circles:
+        return [], list(vertices)
+
+    arcs = [
+        Arc(c, r, a1, a2)
+        for (c, r), spans in circles.items()
+        for a1, a2 in merge_spans(spans)
+    ]
+
+    # The ends of an arc are entities of their own, shared with adjoining edges.
+    points: Dict[Tuple[float, ...], Point] = {}
+
+    def endpoint(p: Point) -> Point:
+        return points.setdefault(match(cells, p.x, p.y), p)
+
+    for p in vertices:
+        endpoint(p)
+    for a in arcs:
+        if not a.is_circle():
+            a.s = endpoint(a.s)
+            a.e = endpoint(a.e)
+
+    # A point on the body of an arc adds nothing to the hull.
+    ordered = sorted(points.values(), key=lambda p: p.x)
+    xs = [p.x for p in ordered]
+    covered: Set[Point] = set()
+    for a in arcs:
+        lo = bisect_left(xs, a.c.x - a.r - EPS)
+        hi = bisect_right(xs, a.c.x + a.r + EPS)
+        for p in ordered[lo:hi]:
+            if p is not a.s and p is not a.e and a.passes(p):
+                covered.add(p)
+
+    return arcs, [p for p in points.values() if p not in covered]
 
 
 def select_lowest_point(points: Points) -> Tuple[Point, int]:
 
-    x = []
-    y = []
+    ix = min(range(len(points)), key=lambda i: (points[i].y, points[i].x))
 
-    for p in points:
-        x.append(p.x)
-        y.append(p.y)
-
-    # select the lowest point
-    ixs = lexsort((x, y))
-
-    return points[ixs[0]], ixs[0]
+    return points[ix], ix
 
 
-def select_lowest_arc(arcs: Arcs) -> Tuple[Point, Arc]:
+def select_lowest_arc(arcs: Arcs) -> Optional[Tuple[Point, Arc]]:
 
-    x = []
-    y = []
+    arcs = [a for a in arcs if a.covers(1.5 * pi)]
 
-    for a in arcs:
+    if not arcs:
+        return None
 
-        if a.a1 < 1.5 * pi and a.a2 > 1.5 * pi:
-            x.append(a.c.x)
-            y.append(a.c.y - a.r)
-        else:
-            p, _ = select_lowest_point([a.s, a.e])
-            x.append(p.x)
-            y.append(p.y)
+    # At internal tangency the larger circle is on the outside.
+    a = min(arcs, key=lambda a: (a.c.y - a.r, a.c.x, -a.r))
 
-    ixs = lexsort((x, y))
-
-    return Point(x[ixs[0]], y[ixs[0]]), arcs[ixs[0]]
+    return Point(a.c.x, a.c.y - a.r), a
 
 
 def select_lowest(arcs: Arcs, points: Points) -> Entity:
@@ -200,7 +298,7 @@ def _pt_arc(p: Point, a: Arc) -> Tuple[float, float, float, float]:
     dx, dy = x - xc, y - yc
     l = sqrt(dx ** 2 + dy ** 2)
 
-    if l <= r:
+    if l <= r + EPS:
         raise NoTangent
 
     x1 = r ** 2 / l ** 2 * dx - r / l ** 2 * sqrt(l ** 2 - r ** 2) * dy + xc
@@ -213,92 +311,59 @@ def _pt_arc(p: Point, a: Arc) -> Tuple[float, float, float, float]:
 
 def pt_arc(p: Point, a: Arc) -> Tuple[float, Segment]:
 
+    if p is a.s:
+        return (a.a1 + pi / 2) % (2 * pi), Segment(p, p)
+
     x, y = p.x, p.y
     x1, y1, _, _ = _pt_arc(p, a)
+
+    if not a.covers(atan2p(x1 - a.c.x, y1 - a.c.y)):
+        raise NoTangent
 
     return atan2p(x1 - x, y1 - y), Segment(p, Point(x1, y1))
 
 
 def arc_pt(a: Arc, p: Point) -> Tuple[float, Segment]:
 
+    if p is a.e:
+        return (a.a2 + pi / 2) % (2 * pi), Segment(p, p)
+
     x, y = p.x, p.y
     _, _, x2, y2 = _pt_arc(p, a)
+
+    if not a.covers(atan2p(x2 - a.c.x, y2 - a.c.y)):
+        raise NoTangent
 
     return atan2p(x - x2, y - y2), Segment(Point(x2, y2), p)
 
 
 def arc_arc(a1: Arc, a2: Arc) -> Tuple[float, Segment]:
 
-    r1 = a1.r
-    xc1, yc1 = a1.c.x, a1.c.y
+    dx, dy = a2.c.x - a1.c.x, a2.c.y - a1.c.y
+    dr = a1.r - a2.r
+    d2 = dx * dx + dy * dy
 
-    r2 = a2.r
-    xc2, yc2 = a2.c.x, a2.c.y
+    if d2 <= (abs(dr) + EPS) ** 2:
+        # At internal tangency the hull can switch only at an end of the outer arc.
+        if dr > EPS and not a1.is_circle() and a2.passes(a1.e):
+            return arc_pt(a1, a1.e)
+        if dr < -EPS and not a2.is_circle() and a1.passes(a2.s):
+            return pt_arc(a2.s, a2)
+        raise NoTangent
 
-    # construct tangency points for a related point-circle problem
-    if r1 > r2:
-        arc_tmp = Arc(a1.c, r1 - r2, a1.a1, a1.a2)
-        xtmp1, ytmp1, xtmp2, ytmp2 = _pt_arc(a2.c, arc_tmp)
+    # Choose the common tangent that keeps both centres on the left.
+    length = sqrt(d2 - dr * dr)
+    nx = (dr * dx + length * dy) / d2
+    ny = (dr * dy - length * dx) / d2
+    angle = atan2p(nx, ny)
 
-        delta_r = r1 - r2
+    if not (a1.covers(angle) and a2.covers(angle)):
+        raise NoTangent
 
-        dx1 = (xtmp1 - xc1) / delta_r
-        dy1 = (ytmp1 - yc1) / delta_r
+    p1 = Point(a1.c.x + nx * a1.r, a1.c.y + ny * a1.r)
+    p2 = Point(a2.c.x + nx * a2.r, a2.c.y + ny * a2.r)
 
-        dx2 = (xtmp2 - xc1) / delta_r
-        dy2 = (ytmp2 - yc1) / delta_r
-
-    elif r1 < r2:
-        arc_tmp = Arc(a2.c, r2 - r1, a2.a1, a2.a2)
-        xtmp1, ytmp1, xtmp2, ytmp2 = _pt_arc(a1.c, arc_tmp)
-
-        delta_r = r2 - r1
-
-        dx1 = (xtmp1 - xc2) / delta_r
-        dy1 = (ytmp1 - yc2) / delta_r
-
-        dx2 = (xtmp2 - xc2) / delta_r
-        dy2 = (ytmp2 - yc2) / delta_r
-
-    else:
-        dx = xc2 - xc1
-        dy = yc2 - yc1
-        l = sqrt(dx ** 2 + dy ** 2)
-
-        dx /= l
-        dy /= l
-
-        dx1 = -dy
-        dy1 = dx
-        dx2 = dy
-        dy2 = -dx
-
-    # construct the tangency points and angles
-    x11 = xc1 + dx1 * r1
-    y11 = yc1 + dy1 * r1
-    x12 = xc1 + dx2 * r1
-    y12 = yc1 + dy2 * r1
-
-    x21 = xc2 + dx1 * r2
-    y21 = yc2 + dy1 * r2
-    x22 = xc2 + dx2 * r2
-    y22 = yc2 + dy2 * r2
-
-    a1_out = atan2p(x21 - x11, y21 - y11)
-    a2_out = atan2p(x22 - x12, y22 - y12)
-
-    # select the feasible angle
-    a11 = (atan2p(x11 - xc1, y11 - yc1) + pi / 2) % (2 * pi)
-    a21 = (atan2p(x12 - xc1, y12 - yc1) + pi / 2) % (2 * pi)
-
-    ix = int(argmin((abs(a11 - a1_out), abs(a21 - a2_out))))
-    angles = (a1_out, a2_out)
-    segments = (
-        Segment(Point(x11, y11), Point(x21, y21)),
-        Segment(Point(x12, y12), Point(x22, y22)),
-    )
-
-    return angles[ix], segments[ix]
+    return pt_pt(p1, p2)
 
 
 NO_TANGENT = inf, Segment(Point(inf, inf), Point(inf, inf))
@@ -351,7 +416,8 @@ def finalize_hull(hull: Hull) -> Wire:
     for el_p, el, el_n in zip(hull, hull[1:], hull[2:]):
 
         if isinstance(el, Segment):
-            rv.append(Edge.makeLine(Vector(el.a.x, el.a.y), Vector(el.b.x, el.b.y)))
+            if el.a is not el.b:
+                rv.append(Edge.makeLine(Vector(el.a.x, el.a.y), Vector(el.b.x, el.b.y)))
         elif (
             isinstance(el, Arc)
             and isinstance(el_p, Segment)
@@ -360,7 +426,7 @@ def finalize_hull(hull: Hull) -> Wire:
             a1 = degrees(atan2p(el_p.b.x - el.c.x, el_p.b.y - el.c.y))
             a2 = degrees(atan2p(el_n.a.x - el.c.x, el_n.a.y - el.c.y))
 
-            if abs(a2 - a1) > TOL:
+            if abs(a2 - a1) > degrees(TOL):
                 rv.append(
                     Edge.makeCircle(el.r, Vector(el.c.x, el.c.y), angle1=a1, angle2=a2)
                 )
@@ -405,13 +471,16 @@ def find_hull(edges: Iterable[Edge]) -> Wire:
 
         for e in entities:
             angle, segment = get_angle(current_e, e)
+            # The closing tangent at the bottom completes a turn.
+            if e is start and angle < current_angle and angle <= TOL:
+                angle += 2 * pi
             angles.append(angle if angle >= current_angle else inf)
             segments.append(segment)
 
         # nothing left to reach: closed if back at the start, stuck otherwise
         if min(angles, default=inf) == inf:
-            # nothing reaches the largest circle: everything else is inside it
-            if len(rv) == 1 and start is max(arcs, key=lambda a: a.r, default=None):
+            # With no outgoing tangent, only a full circle can be the hull.
+            if len(rv) == 1 and isinstance(start, Arc) and start.is_circle():
                 return Wire.assembleEdges(
                     [Edge.makeCircle(start.r, Vector(start.c.x, start.c.y))]
                 )
