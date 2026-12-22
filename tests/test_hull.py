@@ -194,8 +194,6 @@ def test_hull_face_normal():
     assert face(hull.find_hull(edges)).normalAt().z == pytest.approx(1)
 
 
-# temporary: two plain circles stall the march until the arc rework (3/3)
-@pytest.mark.xfail(strict=True, raises=ValueError, reason="fixed by the arc rework")
 def test_two_circles():
     edges = [
         cq.Edge.makeCircle(0.7, (-3.8, 2.9, 0)),
@@ -203,6 +201,15 @@ def test_two_circles():
     ]
 
     assert area(edges) == pytest.approx(25.943, abs=1e-3)
+
+
+@pytest.mark.parametrize("delta", [1e-9, 1e-13])
+def test_nearly_equal_radii(delta):
+    # The common tangent must not depend on the distance from the origin.
+    edges = [cq.Edge.makeCircle(1), cq.Edge.makeCircle(1 + delta, (4, 0, 0))]
+
+    for x in (0, 10000):
+        assert area([e.translate((x, x, 0)) for e in edges]) == pytest.approx(8 + pi)
 
 
 def test_three_point_arc_endpoints():

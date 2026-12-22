@@ -1,6 +1,7 @@
 from typing import Dict, List, Tuple, Union, Iterable, Set
-from math import pi, sin, cos, atan2, sqrt, inf, degrees
+from math import pi, sin, cos, atan2, sqrt, inf, degrees, radians
 from numpy import lexsort, argmin
+from OCP.Precision import Precision
 
 from .occ_impl.shapes import Edge, Wire, wire
 from .occ_impl.geom import Vector
@@ -18,8 +19,9 @@ Points = List["Point"]
 Entity = Union["Arc", "Point"]
 Hull = List[Union["Arc", "Point", "Segment"]]
 
-# minimum arc span; below this makeCircle would return a full circle
-TOL = 1e-9
+# angular tolerance in radians
+TOL = radians(1e-9)
+EPS = Precision.Confusion_s()
 
 
 class Point:
@@ -245,76 +247,22 @@ def arc_pt(a: Arc, p: Point) -> Tuple[float, Segment]:
 
 def arc_arc(a1: Arc, a2: Arc) -> Tuple[float, Segment]:
 
-    r1 = a1.r
-    xc1, yc1 = a1.c.x, a1.c.y
+    dx, dy = a2.c.x - a1.c.x, a2.c.y - a1.c.y
+    dr = a1.r - a2.r
+    d2 = dx * dx + dy * dy
 
-    r2 = a2.r
-    xc2, yc2 = a2.c.x, a2.c.y
+    if d2 <= (abs(dr) + EPS) ** 2:
+        raise NoTangent
 
-    # construct tangency points for a related point-circle problem
-    if r1 > r2:
-        arc_tmp = Arc(a1.c, r1 - r2, a1.a1, a1.a2)
-        xtmp1, ytmp1, xtmp2, ytmp2 = _pt_arc(a2.c, arc_tmp)
+    # Choose the common tangent that keeps both centres on the left.
+    length = sqrt(d2 - dr * dr)
+    nx = (dr * dx + length * dy) / d2
+    ny = (dr * dy - length * dx) / d2
 
-        delta_r = r1 - r2
+    p1 = Point(a1.c.x + nx * a1.r, a1.c.y + ny * a1.r)
+    p2 = Point(a2.c.x + nx * a2.r, a2.c.y + ny * a2.r)
 
-        dx1 = (xtmp1 - xc1) / delta_r
-        dy1 = (ytmp1 - yc1) / delta_r
-
-        dx2 = (xtmp2 - xc1) / delta_r
-        dy2 = (ytmp2 - yc1) / delta_r
-
-    elif r1 < r2:
-        arc_tmp = Arc(a2.c, r2 - r1, a2.a1, a2.a2)
-        xtmp1, ytmp1, xtmp2, ytmp2 = _pt_arc(a1.c, arc_tmp)
-
-        delta_r = r2 - r1
-
-        dx1 = (xtmp1 - xc2) / delta_r
-        dy1 = (ytmp1 - yc2) / delta_r
-
-        dx2 = (xtmp2 - xc2) / delta_r
-        dy2 = (ytmp2 - yc2) / delta_r
-
-    else:
-        dx = xc2 - xc1
-        dy = yc2 - yc1
-        l = sqrt(dx ** 2 + dy ** 2)
-
-        dx /= l
-        dy /= l
-
-        dx1 = -dy
-        dy1 = dx
-        dx2 = dy
-        dy2 = -dx
-
-    # construct the tangency points and angles
-    x11 = xc1 + dx1 * r1
-    y11 = yc1 + dy1 * r1
-    x12 = xc1 + dx2 * r1
-    y12 = yc1 + dy2 * r1
-
-    x21 = xc2 + dx1 * r2
-    y21 = yc2 + dy1 * r2
-    x22 = xc2 + dx2 * r2
-    y22 = yc2 + dy2 * r2
-
-    a1_out = atan2p(x21 - x11, y21 - y11)
-    a2_out = atan2p(x22 - x12, y22 - y12)
-
-    # select the feasible angle
-    a11 = (atan2p(x11 - xc1, y11 - yc1) + pi / 2) % (2 * pi)
-    a21 = (atan2p(x12 - xc1, y12 - yc1) + pi / 2) % (2 * pi)
-
-    ix = int(argmin((abs(a11 - a1_out), abs(a21 - a2_out))))
-    angles = (a1_out, a2_out)
-    segments = (
-        Segment(Point(x11, y11), Point(x21, y21)),
-        Segment(Point(x12, y12), Point(x22, y22)),
-    )
-
-    return angles[ix], segments[ix]
+    return pt_pt(p1, p2)
 
 
 NO_TANGENT = inf, Segment(Point(inf, inf), Point(inf, inf))
@@ -376,7 +324,7 @@ def finalize_hull(hull: Hull) -> Wire:
             a1 = degrees(atan2p(el_p.b.x - el.c.x, el_p.b.y - el.c.y))
             a2 = degrees(atan2p(el_n.a.x - el.c.x, el_n.a.y - el.c.y))
 
-            if abs(a2 - a1) > TOL:
+            if abs(a2 - a1) > degrees(TOL):
                 rv.append(
                     Edge.makeCircle(el.r, Vector(el.c.x, el.c.y), angle1=a1, angle2=a2)
                 )
@@ -421,6 +369,9 @@ def find_hull(edges: Iterable[Edge]) -> Wire:
 
         for e in entities:
             angle, segment = get_angle(current_e, e)
+            # The closing tangent at the bottom completes a turn.
+            if e is start and angle < current_angle and angle <= TOL:
+                angle += 2 * pi
             angles.append(angle if angle >= current_angle else inf)
             segments.append(segment)
 
