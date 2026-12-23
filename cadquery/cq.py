@@ -4509,7 +4509,7 @@ class Workplane(object):
             if res is not None:
                 rv = res
         else:
-            raise ValueError("Provided function {f} accepts too many arguments")
+            raise ValueError(f"Provided function {f} accepts too many arguments")
 
         return rv
 
