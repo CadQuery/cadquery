@@ -43,11 +43,12 @@ from OCP.XCAFPrs import (
 )
 from OCP.XCAFDoc import XCAFDoc_DocumentTool, XCAFDoc_ColorType
 from OCP.XCAFApp import XCAFApp_Application
-from OCP.STEPCAFControl import STEPCAFControl_Reader
+from OCP.STEPCAFControl import STEPCAFControl_Reader, STEPCAFControl_Writer
 from OCP.IFSelect import IFSelect_RetDone
 from OCP.TDF import TDF_ChildIterator
 from OCP.Quantity import Quantity_ColorRGBA, Quantity_TOC_sRGB, Quantity_NameOfColor
 from OCP.TopAbs import TopAbs_ShapeEnum
+from OCP.TopLoc import TopLoc_Location
 
 
 @pytest.fixture(scope="function")
@@ -1308,6 +1309,56 @@ def test_nested_subassembly_step_import(tmpdir):
         10.0,
         10.0,
     )
+
+
+@pytest.mark.parametrize(
+    "names, expected",
+    [(("front", "rear"), ["front", "rear"]), (("axle", "axle"), ["axle", "axle_1"]),],
+)
+@pytest.mark.parametrize("nested", [True, False])
+def test_repeated_component_step_import(names, expected, nested, tmpdir):
+    """
+    Tests if a subassembly or a part used more than once under one parent can be imported.
+    """
+
+    # CQ never shares subassemblies on export, so construct the document manually
+    doc = TDocStd_Document(TCollection_ExtendedString("XmlXCAF"))
+    tool = XCAFDoc_DocumentTool.ShapeTool_s(doc.Main())
+
+    def set_name(label, name):
+        TDataStd_Name.Set_s(label, TCollection_ExtendedString(name))
+
+    wheel = tool.AddShape(box(1, 1, 1).wrapped, False)
+    set_name(wheel, "wheel")
+
+    if nested:
+        axle = tool.NewShape()
+        set_name(axle, "axle")
+        set_name(tool.AddComponent(axle, wheel, TopLoc_Location()), "wheel")
+    else:
+        axle = wheel
+
+    car = tool.NewShape()
+    set_name(car, "car")
+
+    for name, x in zip(names, (0, 10)):
+        set_name(tool.AddComponent(car, axle, Location(x, 0, 0).wrapped), name)
+
+    tool.UpdateAssemblies()
+
+    path = os.path.join(tmpdir, "repeated.step")
+    writer = STEPCAFControl_Writer()
+    writer.SetNameMode(True)
+    writer.Transfer(doc)
+    assert writer.Write(path) == IFSelect_RetDone
+
+    assy = cq.Assembly.importStep(path)
+
+    assert [ch.name for ch in assy.children] == expected
+
+    for name, x in zip(expected, (0, 10)):
+        assert assy[name].loc.toTuple()[0] == approx((x, 0, 0))
+        assert (f"{name}/wheel" in assy) == nested
 
 
 @pytest.mark.parametrize("kind", ["step", "xml", "xbf"])

@@ -1,3 +1,4 @@
+from collections import Counter
 from typing import cast
 from pathlib import Path
 
@@ -43,6 +44,21 @@ def _get_name(label: TDF_Label) -> str:
     if label.IsAttribute(TDataStd_Name.GetID_s()):
         label.FindAttribute(TDataStd_Name.GetID_s(), name_attr)
         rv = str(name_attr.Get().ToExtString())
+
+    return rv
+
+
+def _get_unique_name(name: str, parent: AssemblyProtocol) -> str:
+    """
+    Helper to append a numeric suffix to a name if the parent already contains it.
+    """
+
+    rv = name
+    i = 1
+
+    while rv in parent.objects:
+        rv = f"{name}_{i}"
+        i += 1
 
     return rv
 
@@ -247,6 +263,16 @@ def _importDoc(
         comp_labels = TDF_LabelSequence()
         shape_tool.GetComponents_s(lbl, comp_labels)
 
+        # Count the names of the referenced subassemblies to detect repeated ones
+        subassy_names: Counter[str] = Counter()
+
+        for comp_label in comp_labels:
+            ref_label = TDF_Label()
+            if shape_tool.GetReferredShape_s(
+                comp_label, ref_label
+            ) and shape_tool.IsAssembly_s(ref_label):
+                subassy_names[_get_name(ref_label)] += 1
+
         for i in range(comp_labels.Length()):
             comp_label = comp_labels.Value(i + 1)
             comp_name = _get_name(comp_label)
@@ -266,6 +292,13 @@ def _importDoc(
                 if shape_tool.IsAssembly_s(ref_label):
                     # Find the name of this referenced part
                     ref_name = _get_name(ref_label)
+
+                    # Use the occurrence name only for repeated subassemblies, because it
+                    # can be just an id, e.g. in STEP files exported by CQ
+                    if subassy_names[ref_name] > 1 and comp_name:
+                        ref_name = comp_name
+
+                    ref_name = _get_unique_name(ref_name, parent)
 
                     sub_assy = assy.__class__(name=ref_name)
 
@@ -307,6 +340,8 @@ def _importDoc(
                         # change the current assy to handle subshape data
                         current = parent
                     else:
+                        comp_name = _get_unique_name(comp_name, parent)
+
                         tmp = assy.__class__(
                             cq_shape,
                             loc=cq_loc,
