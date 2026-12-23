@@ -115,7 +115,7 @@ def convert_and_validate(edges: Iterable[Edge]) -> Tuple[List[Arc], List[Point]]
             arcs[p, r] = Arc(p, r, a1, a2)
 
         else:
-            raise ValueError("Unsupported geometry {gt}")
+            raise ValueError(f"Unsupported geometry {gt}")
 
     return list(arcs.values()), list(points)
 

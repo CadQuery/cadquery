@@ -58,7 +58,7 @@ MAXITER = 0
 
 def invalid_args(*t):
 
-    return ValueError("Invalid argument types {t}")
+    return ValueError(f"Invalid argument types {t}")
 
 
 def arc_first(x):

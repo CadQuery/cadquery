@@ -5717,7 +5717,7 @@ def _adaptor_curve_to_edge(crv: Adaptor3d_Curve, p1: float, p2: float) -> TopoDS
     elif t == GCT.GeomAbs_OffsetCurve:
         bldr = BRepBuilderAPI_MakeEdge(crv.OffsetCurve(), p1, p2)
     else:
-        raise ValueError(r"{t} is not a supported curve type")
+        raise ValueError(f"{t} is not a supported curve type")
 
     return bldr.Edge()
 
