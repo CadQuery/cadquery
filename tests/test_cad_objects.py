@@ -53,6 +53,11 @@ class TestCadObjects(BaseTest):
         with self.assertRaises(TypeError):
             Vector(1, 2, 3, 4)
 
+        # sequences need to have 2 or 3 elements
+        for seq in ((1, 2, 3, 4), [1, 2, 3, 4], (1,), []):
+            with self.assertRaises(TypeError):
+                Vector(seq)
+
     def testVertex(self):
         """
         Tests basic vertex functions

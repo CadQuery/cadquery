@@ -89,6 +89,8 @@ class Vector(object):
                     fV = gp_Vec(*arg)
                 elif len(arg) == 2:
                     fV = gp_Vec(*arg, 0)
+                else:
+                    raise TypeError("Expected a sequence of 2 or 3 floats")
             elif isinstance(args[0], (gp_Vec, gp_Pnt, gp_Dir)):
                 fV = gp_Vec(args[0].XYZ())
             elif isinstance(args[0], gp_XYZ):
