@@ -312,10 +312,13 @@ class SketchConstraintSolver(object):
 
                 # build arguments for the specific constraint
                 x1 = x[ixs[e1] : ixs[e1 + 1]]
-                args = [x1.copy(), geoms[e1], x0s[e1]]
+                args1 = (x1.copy(), geoms[e1], x0s[e1])
                 if e2 is not None:
                     x2 = x[ixs[e2] : ixs[e2 + 1]]
-                    args += [x2.copy(), geoms[e2], x0s[e2]]
+                    args2 = (x2.copy(), geoms[e2], x0s[e2])
+                    args: tuple[Any, ...] = (*args1, *args2)
+                else:
+                    args = args1
 
                 # evaluate
                 tmp = cost(*args, val)
