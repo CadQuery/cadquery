@@ -308,7 +308,13 @@ from OCP.IVtkOCC import IVtkOCC_Shape, IVtkOCC_ShapeMesher
 from OCP.IVtkVTK import IVtkVTK_ShapeData
 
 # for catching exceptions
-from OCP.Standard import Standard_NoSuchObject, Standard_Failure, Standard_TypeMismatch
+from OCP.StdFail import StdFail_NotDone
+from OCP.Standard import (
+    Standard_ConstructionError,
+    Standard_NoSuchObject,
+    Standard_Failure,
+    Standard_TypeMismatch,
+)
 
 from OCP.Prs3d import Prs3d_IsoAspect
 from OCP.Quantity import Quantity_Color
@@ -433,6 +439,15 @@ def fix(obj: TopoDS_Shape) -> TopoDS_Shape:
     sf.Perform()
 
     return downcast(sf.Shape())
+
+
+def _approx_failed_msg(e: Exception) -> str:
+    msg = str(e).strip()
+    return (
+        f"B-spline approximation failed: {msg}"
+        if msg
+        else "B-spline approximation failed"
+    )
 
 
 class Shape(object):
@@ -2873,24 +2888,26 @@ class Edge(Shape, Mixin1D):
         :param minDeg: minimum spline degree. Enforced only when smothing is None (default: 1)
         :param maxDeg: maximum spline degree (default: 6)
         :return: an Edge
+        :raises ValueError: if the approximation fails
         """
         pnts = TColgp_HArray1OfPnt(1, len(listOfVector))
         for ix, v in enumerate(listOfVector):
             pnts.SetValue(ix + 1, v.toPnt())
 
-        if smoothing:
-            spline_builder = GeomAPI_PointsToBSpline(
-                pnts, *smoothing, DegMax=maxDeg, Tol3D=tol
-            )
-        else:
-            spline_builder = GeomAPI_PointsToBSpline(
-                pnts, DegMin=minDeg, DegMax=maxDeg, Tol3D=tol
-            )
+        # OCCT raises on a failed approximation, so IsDone() is never False here
+        try:
+            if smoothing:
+                spline_builder = GeomAPI_PointsToBSpline(
+                    pnts, *smoothing, DegMax=maxDeg, Tol3D=tol
+                )
+            else:
+                spline_builder = GeomAPI_PointsToBSpline(
+                    pnts, DegMin=minDeg, DegMax=maxDeg, Tol3D=tol
+                )
 
-        if not spline_builder.IsDone():
-            raise ValueError("B-spline approximation failed")
-
-        spline_geom = spline_builder.Curve()
+            spline_geom = spline_builder.Curve()
+        except (Standard_ConstructionError, Standard_Failure, StdFail_NotDone) as e:
+            raise ValueError(_approx_failed_msg(e)) from e
 
         return cls(BRepBuilderAPI_MakeEdge(spline_geom).Edge())
 
@@ -3783,6 +3800,7 @@ class Face(Shape):
         :param smoothing: optional tuple of 3 weights use for variational smoothing (default: None)
         :param minDeg: minimum spline degree. Enforced only when smothing is None (default: 1)
         :param maxDeg: maximum spline degree (default: 6)
+        :raises ValueError: if the approximation fails
         """
         points_ = TColgp_HArray2OfPnt(1, len(points), 1, len(points[0]))
 
@@ -3790,19 +3808,20 @@ class Face(Shape):
             for j, v in enumerate(vi):
                 points_.SetValue(i + 1, j + 1, v.toPnt())
 
-        if smoothing:
-            spline_builder = GeomAPI_PointsToBSplineSurface(
-                points_, *smoothing, DegMax=maxDeg, Tol3D=tol
-            )
-        else:
-            spline_builder = GeomAPI_PointsToBSplineSurface(
-                points_, DegMin=minDeg, DegMax=maxDeg, Tol3D=tol
-            )
+        # OCCT raises on a failed approximation, so IsDone() is never False here
+        try:
+            if smoothing:
+                spline_builder = GeomAPI_PointsToBSplineSurface(
+                    points_, *smoothing, DegMax=maxDeg, Tol3D=tol
+                )
+            else:
+                spline_builder = GeomAPI_PointsToBSplineSurface(
+                    points_, DegMin=minDeg, DegMax=maxDeg, Tol3D=tol
+                )
 
-        if not spline_builder.IsDone():
-            raise ValueError("B-spline approximation failed")
-
-        spline_geom = spline_builder.Surface()
+            spline_geom = spline_builder.Surface()
+        except (Standard_ConstructionError, Standard_Failure, StdFail_NotDone) as e:
+            raise ValueError(_approx_failed_msg(e)) from e
 
         return cls(BRepBuilderAPI_MakeFace(spline_geom, Precision.Confusion_s()).Face())
 
