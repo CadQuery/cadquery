@@ -147,6 +147,15 @@ class BiDict(UserDict[K, V]):
 
     def __setitem__(self, k: K, v: V):
 
+        if k in self.data:
+            # remove the inverse mapping for the previous value
+            old = self.data[k]
+            if old in self._inv:
+                inv = self._inv[old]
+                inv.remove(k)
+                if not inv:
+                    del self._inv[old]
+
         super().__setitem__(k, v)
 
         if v in self._inv:
