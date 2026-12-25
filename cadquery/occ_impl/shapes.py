@@ -18,7 +18,7 @@ from typing import (
 )
 
 from io import BytesIO
-from os import PathLike
+from os import PathLike, fspath
 
 from warnings import warn
 
@@ -33,9 +33,10 @@ from ..selectors import (
 )
 
 from ..utils import multimethod, multidispatch, mypyclassmethod
-from ..types import UnitLiterals
+from ..types import ExportTarget, UnitLiterals
 
 if TYPE_CHECKING:
+    from OCP.STEPCAFControl import STEPCAFControl_Writer
     from vtkmodules.vtkCommonDataModel import vtkPolyData
 
 # change default OCCT logging level
@@ -436,6 +437,26 @@ def fix(obj: TopoDS_Shape) -> TopoDS_Shape:
     return downcast(sf.Shape())
 
 
+def _write_step(
+    writer: STEPControl_Writer | STEPCAFControl_Writer, target: ExportTarget
+) -> IFSelect_ReturnStatus:
+    if isinstance(target, (str, PathLike)):
+        return writer.Write(fspath(target))
+
+    # OCP can abort Python if write() raises. Only pass a checked, native BytesIO.
+    if type(target) is BytesIO:
+        target.write(b"")  # Reject closed buffers and outstanding memory views.
+        return writer.WriteStream(target)
+
+    buffer = BytesIO()
+    status = writer.WriteStream(buffer)
+    if status == IFSelect_ReturnStatus.IFSelect_RetDone:
+        data = buffer.getvalue()
+        if target.write(data) != len(data):
+            raise OSError("Incomplete STEP write")
+    return status
+
+
 class Shape(object):
     """
     Represents a shape in the system. Wraps TopoDS_Shape.
@@ -529,7 +550,7 @@ class Shape(object):
 
     def exportStep(
         self,
-        fileName: str | PathLike[str] | BytesIO,
+        fileName: ExportTarget,
         unit: UnitLiterals = "MM",
         outputUnit: UnitLiterals | None = None,
         **kwargs: Any,
@@ -538,8 +559,7 @@ class Shape(object):
         Export this shape to a STEP file or binary stream.
         kwargs is used to provide additional optional keyword arguments to configure the exporter.
 
-        :param fileName: Path and filename or BytesIO stream for writing.
-        :type fileName: str, os.PathLike or io.BytesIO
+        :param fileName: File path or writable binary stream.
         :param unit: The internal unit of the model's geometry values. Default "MM".
         :type unit: UnitLiterals
         :param outputUnit: The unit to use in the STEP file header. If None, defaults to the value of ``unit``.
@@ -569,10 +589,7 @@ class Shape(object):
         )
         writer.Transfer(self.wrapped, STEPControl_AsIs)
 
-        if isinstance(fileName, (str, PathLike)):
-            return writer.Write(str(fileName))
-        else:
-            return writer.WriteStream(fileName)
+        return _write_step(writer, fileName)
 
     def exportBrep(self, f: str | BytesIO) -> bool:
         """

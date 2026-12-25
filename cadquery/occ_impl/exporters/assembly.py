@@ -1,7 +1,5 @@
 import os.path
 import uuid
-from io import BytesIO
-from os import PathLike
 
 from tempfile import TemporaryDirectory
 from shutil import make_archive
@@ -50,8 +48,8 @@ from OCP.Interface import Interface_Static
 
 from ..assembly import AssemblyProtocol, toCAF, toVTK, toFusedCAF
 from ..geom import Location
-from ..shapes import Shape, Compound
-from ...types import UnitLiterals, STEPExportModeLiterals
+from ..shapes import Shape, Compound, _write_step
+from ...types import ExportTarget, UnitLiterals, STEPExportModeLiterals
 
 
 class ExportModes:
@@ -61,7 +59,7 @@ class ExportModes:
 
 def exportAssembly(
     assy: AssemblyProtocol,
-    path: str | PathLike[str] | BytesIO,
+    path: ExportTarget,
     mode: STEPExportModeLiterals = "default",
     unit: UnitLiterals = "MM",
     outputUnit: Optional[UnitLiterals] = None,
@@ -73,7 +71,7 @@ def exportAssembly(
     kwargs is used to provide optional keyword arguments to configure the exporter.
 
     :param assy: assembly
-    :param path: Path and filename or BytesIO stream for writing.
+    :param path: File path or writable binary stream.
     :param mode: STEP export mode. The options are "default", and "fused" (a single fused compound).
         It is possible that fused mode may exhibit low performance.
     :param unit: The internal unit of the model's geometry values. Default "MM".
@@ -161,12 +159,7 @@ def exportAssembly(
                             ):  # pragma: no branch
                                 crv.BasisCurve().SetName(occ_name)
 
-    if isinstance(path, (str, PathLike)):
-        status = writer.Write(str(path))
-    else:
-        status = writer.WriteStream(path)
-
-    return status == IFSelect_ReturnStatus.IFSelect_RetDone
+    return _write_step(writer, path) == IFSelect_ReturnStatus.IFSelect_RetDone
 
 
 def exportStepMeta(

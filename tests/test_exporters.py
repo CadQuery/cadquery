@@ -3,7 +3,7 @@
 """
 # core modules
 import os
-from io import BytesIO
+from io import BytesIO, StringIO
 from pathlib import Path
 import re
 import sys
@@ -37,7 +37,8 @@ from cadquery.occ_impl.exporters.dxf import DxfDocument
 from tests import BaseTest
 from OCP.GeomConvert import GeomConvert
 from OCP.BRepBuilderAPI import BRepBuilderAPI_MakeEdge
-from OCP.IFSelect import IFSelect_ReturnStatus
+from OCP.IFSelect import IFSelect_RetDone
+from OCP.STEPControl import STEPControl_Reader
 
 
 @pytest.fixture(scope="module")
@@ -81,52 +82,71 @@ def test_step_options(tmpdir):
     assert w.faces().size() == 6
 
 
-@pytest.mark.parametrize("destination", ["stream", "str", "path"])
-def test_shape_step_destination(tmp_path, box123, destination):
-    path = tmp_path / "box.step"
-    target = {"stream": BytesIO(), "str": str(path), "path": path}[destination]
+def test_shape_step_stream(box123):
+    stream = BytesIO()
+    status = box123.val().exportStep(stream, outputUnit="M", write_pcurves=False)
 
-    assert (
-        box123.val().exportStep(target, outputUnit="M", write_pcurves=False)
-        == IFSelect_ReturnStatus.IFSelect_RetDone
-    )
-    if destination == "stream":
-        assert not target.closed
-        path.write_bytes(target.getvalue())
+    assert status == IFSelect_RetDone
+    assert b"SI_UNIT($,.METRE.)" in stream.getvalue()
+    assert b"PCURVE" not in stream.getvalue()
 
-    model = importers.importStep(str(path))
-    assert model.solids().size() == 1
-    assert model.val().Volume() == approx(6)
+    stream.seek(0)
+    reader = STEPControl_Reader()
+    assert reader.ReadStream("box.step", stream) == IFSelect_RetDone
+    assert reader.TransferRoots() == 1
+    assert Shape.cast(reader.OneShape()).Volume() == approx(6)
 
 
-@pytest.mark.parametrize("destination", ["stream", "str", "path"])
-@pytest.mark.parametrize("mode", ["default", "fused"])
-def test_assembly_step_destination(tmp_path, box123, destination, mode):
-    assy = Assembly(name="assembly").add(box123, name="box", color=Color(1, 0, 0))
+@pytest.mark.parametrize("mode, solids", [("default", 2), ("fused", 1)])
+def test_assembly_step_stream(tmp_path, box123, mode, solids):
+    assy = Assembly().add(box123, name="box", color=Color(1, 0, 0))
+    assy.add(box123, name="second", loc=Location((0.5, 0, 0)))
+    stream = BytesIO()
+
+    assert assy.export(stream, exportType="STEP", mode=mode) is assy
+
     path = tmp_path / "assembly.step"
-    target = {"stream": BytesIO(), "str": str(path), "path": path}[destination]
-
-    assert (
-        assy.export(
-            target,
-            exportType="STEP" if destination == "stream" else None,
-            mode=mode,
-            outputUnit="M",
-            write_pcurves=False,
-        )
-        is assy
-    )
-    if destination == "stream":
-        assert not target.closed
-        path.write_bytes(target.getvalue())
-
-    model = importers.importStep(str(path))
-    assert model.solids().size() == 1
-    assert model.val().Volume() == approx(6)
+    path.write_bytes(stream.getvalue())
+    assert len(Shape.importStep(str(path)).Solids()) == solids
     if mode == "default":
-        imported = Assembly.importStep(str(path))
-        assert imported.children[0].name == "box"
-        assert imported.children[0].color.toTuple() == approx((1, 0, 0, 1))
+        box = Assembly.importStep(str(path)).objects["box"]
+        assert box.color.toTuple() == approx((1, 0, 0, 1))
+
+
+@pytest.mark.parametrize("assembly", [False, True])
+def test_step_pathlike(tmp_path, box123, assembly):
+    path = tmp_path / "box.step"
+
+    class Target(os.PathLike):
+        def __fspath__(self):
+            return str(path)
+
+    export = Assembly(box123).export if assembly else box123.val().exportStep
+    export(Target())
+    assert Shape.importStep(str(path)).Volume() == approx(6)
+
+
+def test_step_stream_errors(box123):
+    box = box123.val()
+    stream = BytesIO()
+    with stream.getbuffer(), pytest.raises(BufferError):
+        box.exportStep(stream)
+    stream.close()
+    with pytest.raises(ValueError):
+        box.exportStep(stream)
+    with pytest.raises(TypeError):
+        Assembly(box).export(StringIO(), "STEP")
+
+
+def test_step_write_failure(tmp_path, box123):
+    class ShortWriter(BytesIO):
+        def write(self, data):
+            return super().write(data[:1])
+
+    with pytest.raises(OSError, match="Incomplete STEP write"):
+        box123.val().exportStep(ShortWriter())
+    with pytest.raises(OSError):
+        Assembly(box123).export(tmp_path / "missing" / "box.step")
 
 
 @pytest.mark.parametrize("export_type", [None, "STL"])
