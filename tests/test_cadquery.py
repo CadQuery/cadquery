@@ -5200,8 +5200,6 @@ class TestCadQuery(BaseTest):
         from .naca import naca5305
         from math import pi, cos
 
-        from OCP.Standard import Standard_ConstructionError, Standard_Failure
-
         pts = [Vector(e[0], e[1], 0) for e in naca5305]
 
         # spline
@@ -5213,8 +5211,11 @@ class TestCadQuery(BaseTest):
         self.assertTrue(e2.isValid())
         self.assertTrue(e1.Length() > e2.Length())
 
-        with raises((Standard_ConstructionError, Standard_Failure)):
+        with raises(ValueError, match="B-spline approximation failed"):
             e4 = Edge.makeSplineApprox(pts, 1e-6, maxDeg=3, smoothing=(1, 1, 1.0))
+
+        with raises(ValueError, match="B-spline approximation failed"):
+            Edge.makeSplineApprox(pts[:1])
 
         pts_closed = pts + [pts[0]]
 
@@ -5260,8 +5261,11 @@ class TestCadQuery(BaseTest):
         self.assertTrue(f1.isValid())
         self.assertTrue(f2.isValid())
 
-        with raises((Standard_ConstructionError, Standard_Failure)):
+        with raises(ValueError, match="B-spline approximation failed"):
             f3 = Face.makeSplineApprox(pts, smoothing=(1, 1, 1), maxDeg=3)
+
+        with raises(ValueError, match="B-spline approximation failed"):
+            Face.makeSplineApprox(pts[:1])
 
     def testParametricSurface(self):
 
