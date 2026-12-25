@@ -17,7 +17,7 @@ from typing import (
     Type,
 )
 
-from io import BytesIO
+from io import BytesIO, RawIOBase
 from os import PathLike, fspath
 
 from warnings import warn
@@ -452,7 +452,12 @@ def _write_step(
     status = writer.WriteStream(buffer)
     if status == IFSelect_ReturnStatus.IFSelect_RetDone:
         data = buffer.getvalue()
-        if target.write(data) != len(data):
+        written = target.write(data)
+        # Some file-like objects return None on success, but for a raw stream None
+        # means that nothing was written.
+        if written is None and not isinstance(target, RawIOBase):
+            return status
+        if written != len(data):
             raise OSError("Incomplete STEP write")
     return status
 

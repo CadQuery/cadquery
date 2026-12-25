@@ -3,7 +3,7 @@
 """
 # core modules
 import os
-from io import BytesIO, StringIO
+from io import BytesIO, RawIOBase, StringIO
 from pathlib import Path
 import re
 import sys
@@ -136,6 +136,35 @@ def test_step_stream_errors(box123):
         box.exportStep(stream)
     with pytest.raises(TypeError):
         Assembly(box).export(StringIO(), "STEP")
+
+
+@pytest.mark.parametrize("buffering", [-1, 0])
+def test_step_file_object(tmp_path, box123, buffering):
+    path = tmp_path / "box.step"
+    with open(path, "wb", buffering=buffering) as f:
+        assert box123.val().exportStep(f) == IFSelect_RetDone
+        assert not f.closed
+    assert Shape.importStep(str(path)).Volume() == approx(6)
+
+
+def test_step_writer_returning_none(box123):
+    class Writer:
+        data = b""
+
+        def write(self, data):
+            self.data += data
+
+    writer = Writer()
+    assert box123.val().exportStep(writer) == IFSelect_RetDone
+    assert writer.data.rstrip().endswith(b"END-ISO-10303-21;")
+
+    # a raw stream returns None if it would block, i.e. nothing was written
+    class BlockedWriter(RawIOBase):
+        def write(self, data):
+            return None
+
+    with pytest.raises(OSError, match="Incomplete STEP write"):
+        box123.val().exportStep(BlockedWriter())
 
 
 def test_step_write_failure(tmp_path, box123):
