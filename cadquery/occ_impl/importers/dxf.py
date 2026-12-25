@@ -65,7 +65,7 @@ def _dxf_spline(el):
 
     try:
         degree = el.dxf.degree
-        periodic = el.closed
+        periodic = el.get_flag_state(el.PERIODIC)
         rational = False
 
         knots_unique = OrderedDict()
