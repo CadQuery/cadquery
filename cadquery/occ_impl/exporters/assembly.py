@@ -1,5 +1,7 @@
 import os.path
 import uuid
+from io import BytesIO
+from os import PathLike
 
 from tempfile import TemporaryDirectory
 from shutil import make_archive
@@ -59,19 +61,19 @@ class ExportModes:
 
 def exportAssembly(
     assy: AssemblyProtocol,
-    path: str,
+    path: str | PathLike[str] | BytesIO,
     mode: STEPExportModeLiterals = "default",
     unit: UnitLiterals = "MM",
     outputUnit: Optional[UnitLiterals] = None,
     **kwargs,
 ) -> bool:
     """
-    Export an assembly to a STEP file.
+    Export an assembly to a STEP file or binary stream.
 
     kwargs is used to provide optional keyword arguments to configure the exporter.
 
     :param assy: assembly
-    :param path: Path and filename for writing
+    :param path: Path and filename or BytesIO stream for writing.
     :param mode: STEP export mode. The options are "default", and "fused" (a single fused compound).
         It is possible that fused mode may exhibit low performance.
     :param unit: The internal unit of the model's geometry values. Default "MM".
@@ -159,7 +161,10 @@ def exportAssembly(
                             ):  # pragma: no branch
                                 crv.BasisCurve().SetName(occ_name)
 
-    status = writer.Write(path)
+    if isinstance(path, (str, PathLike)):
+        status = writer.Write(str(path))
+    else:
+        status = writer.WriteStream(path)
 
     return status == IFSelect_ReturnStatus.IFSelect_RetDone
 

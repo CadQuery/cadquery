@@ -3,6 +3,7 @@
 """
 # core modules
 import os
+from io import BytesIO
 from pathlib import Path
 import re
 import sys
@@ -36,6 +37,7 @@ from cadquery.occ_impl.exporters.dxf import DxfDocument
 from tests import BaseTest
 from OCP.GeomConvert import GeomConvert
 from OCP.BRepBuilderAPI import BRepBuilderAPI_MakeEdge
+from OCP.IFSelect import IFSelect_ReturnStatus
 
 
 @pytest.fixture(scope="module")
@@ -77,6 +79,60 @@ def test_step_options(tmpdir):
     # Make sure there was a valid box in the exported file
     assert w.solids().size() == 1
     assert w.faces().size() == 6
+
+
+@pytest.mark.parametrize("destination", ["stream", "str", "path"])
+def test_shape_step_destination(tmp_path, box123, destination):
+    path = tmp_path / "box.step"
+    target = {"stream": BytesIO(), "str": str(path), "path": path}[destination]
+
+    assert (
+        box123.val().exportStep(target, outputUnit="M", write_pcurves=False)
+        == IFSelect_ReturnStatus.IFSelect_RetDone
+    )
+    if destination == "stream":
+        assert not target.closed
+        path.write_bytes(target.getvalue())
+
+    model = importers.importStep(str(path))
+    assert model.solids().size() == 1
+    assert model.val().Volume() == approx(6)
+
+
+@pytest.mark.parametrize("destination", ["stream", "str", "path"])
+@pytest.mark.parametrize("mode", ["default", "fused"])
+def test_assembly_step_destination(tmp_path, box123, destination, mode):
+    assy = Assembly(name="assembly").add(box123, name="box", color=Color(1, 0, 0))
+    path = tmp_path / "assembly.step"
+    target = {"stream": BytesIO(), "str": str(path), "path": path}[destination]
+
+    assert (
+        assy.export(
+            target,
+            exportType="STEP" if destination == "stream" else None,
+            mode=mode,
+            outputUnit="M",
+            write_pcurves=False,
+        )
+        is assy
+    )
+    if destination == "stream":
+        assert not target.closed
+        path.write_bytes(target.getvalue())
+
+    model = importers.importStep(str(path))
+    assert model.solids().size() == 1
+    assert model.val().Volume() == approx(6)
+    if mode == "default":
+        imported = Assembly.importStep(str(path))
+        assert imported.children[0].name == "box"
+        assert imported.children[0].color.toTuple() == approx((1, 0, 0, 1))
+
+
+@pytest.mark.parametrize("export_type", [None, "STL"])
+def test_assembly_step_stream_requires_step(export_type):
+    with pytest.raises(ValueError, match="STEP"):
+        Assembly().export(BytesIO(), exportType=export_type)
 
 
 def test_fused_assembly(tmpdir):

@@ -18,6 +18,7 @@ from typing import (
 )
 
 from io import BytesIO
+from os import PathLike
 
 from warnings import warn
 
@@ -528,17 +529,17 @@ class Shape(object):
 
     def exportStep(
         self,
-        fileName: str,
+        fileName: str | PathLike[str] | BytesIO,
         unit: UnitLiterals = "MM",
         outputUnit: UnitLiterals | None = None,
         **kwargs: Any,
     ) -> IFSelect_ReturnStatus:
         """
-        Export this shape to a STEP file.
+        Export this shape to a STEP file or binary stream.
         kwargs is used to provide additional optional keyword arguments to configure the exporter.
 
-        :param fileName: Path and filename for writing.
-        :type fileName: str
+        :param fileName: Path and filename or BytesIO stream for writing.
+        :type fileName: str, os.PathLike or io.BytesIO
         :param unit: The internal unit of the model's geometry values. Default "MM".
         :type unit: UnitLiterals
         :param outputUnit: The unit to use in the STEP file header. If None, defaults to the value of ``unit``.
@@ -568,7 +569,10 @@ class Shape(object):
         )
         writer.Transfer(self.wrapped, STEPControl_AsIs)
 
-        return writer.Write(fileName)
+        if isinstance(fileName, (str, PathLike)):
+            return writer.Write(str(fileName))
+        else:
+            return writer.WriteStream(fileName)
 
     def exportBrep(self, f: str | BytesIO) -> bool:
         """

@@ -149,6 +149,30 @@ or the :meth:`Assembly.exportAssembly`` method.
    # or equivalently when exporting a lower level Shape object
    box.val().export("/path/to/step/box2.step", opt={"write_pcurves": False})
 
+Exporting to Memory
+--------------------
+
+To write STEP data without creating a file, pass an ``io.BytesIO`` stream to
+:meth:`Shape.exportStep`:
+
+.. code-block:: python
+
+   from io import BytesIO
+
+   stream = BytesIO()
+   box.val().exportStep(stream)
+   step_data = stream.getvalue()
+
+Assemblies also support ``BytesIO`` streams. The export type must be specified:
+
+.. code-block:: python
+
+   stream = BytesIO()
+   assy.export(stream, exportType="STEP")
+   step_data = stream.getvalue()
+
+Streams remain open after export. Other assembly export formats still require a file path.
+
 Setting Units
 --------------
 

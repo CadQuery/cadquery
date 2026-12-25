@@ -1,4 +1,6 @@
 from functools import reduce
+from io import BytesIO
+from os import PathLike
 from typing import (
     Union,
     Optional,
@@ -567,7 +569,7 @@ class Assembly(object):
 
     def export(
         self,
-        path: str,
+        path: str | PathLike[str] | BytesIO,
         exportType: Optional[ExportLiterals] = None,
         mode: STEPExportModeLiterals = "default",
         tolerance: float = 0.1,
@@ -577,9 +579,10 @@ class Assembly(object):
         **kwargs,
     ) -> Self:
         """
-        Save assembly to a file.
+        Save assembly to a file or STEP binary stream.
 
-        :param path: Path and filename for writing.
+        :param path: Path and filename or BytesIO stream for writing.
+            Streams require an explicit STEP exportType.
         :param exportType: export format (default: None, results in format being inferred form the path)
         :param mode: STEP only - See :meth:`~cadquery.occ_impl.exporters.assembly.exportAssembly`.
         :param tolerance: the deflection tolerance, in model units. Only used for glTF, VRML. Default 0.1.
@@ -608,7 +611,12 @@ class Assembly(object):
             exportGLTF,
         )
 
+        if isinstance(path, PathLike):
+            path = str(path)
+
         if exportType is None:
+            if not isinstance(path, str):
+                raise ValueError("Specify exportType='STEP' when exporting to a stream")
             t = path.split(".")[-1].upper()
             if t in ("STEP", "XML", "XBF", "VRML", "VTKJS", "GLTF", "GLB", "STL"):
                 exportType = cast(ExportLiterals, t)
@@ -617,7 +625,12 @@ class Assembly(object):
 
         if exportType == "STEP":
             exportAssembly(self, path, mode, unit, outputUnit, **kwargs)
-        elif exportType == "XML":
+            return self
+
+        if not isinstance(path, str):
+            raise ValueError("Only STEP export supports streams")
+
+        if exportType == "XML":
             exportCAF(self, path, False)
         elif exportType == "XBF":
             exportCAF(self, path, True)
