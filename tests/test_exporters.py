@@ -3,6 +3,7 @@
 """
 # core modules
 import os
+from io import BytesIO, RawIOBase, StringIO
 from pathlib import Path
 import re
 import sys
@@ -36,6 +37,8 @@ from cadquery.occ_impl.exporters.dxf import DxfDocument
 from tests import BaseTest
 from OCP.GeomConvert import GeomConvert
 from OCP.BRepBuilderAPI import BRepBuilderAPI_MakeEdge
+from OCP.IFSelect import IFSelect_RetDone
+from OCP.STEPControl import STEPControl_Reader
 
 
 @pytest.fixture(scope="module")
@@ -77,6 +80,108 @@ def test_step_options(tmpdir):
     # Make sure there was a valid box in the exported file
     assert w.solids().size() == 1
     assert w.faces().size() == 6
+
+
+def test_shape_step_stream(box123):
+    stream = BytesIO()
+    status = box123.val().exportStep(stream, outputUnit="M", write_pcurves=False)
+
+    assert status == IFSelect_RetDone
+    assert b"SI_UNIT($,.METRE.)" in stream.getvalue()
+    assert b"PCURVE" not in stream.getvalue()
+
+    stream.seek(0)
+    reader = STEPControl_Reader()
+    assert reader.ReadStream("box.step", stream) == IFSelect_RetDone
+    assert reader.TransferRoots() == 1
+    assert Shape.cast(reader.OneShape()).Volume() == approx(6)
+
+
+@pytest.mark.parametrize("mode, solids", [("default", 2), ("fused", 1)])
+def test_assembly_step_stream(tmp_path, box123, mode, solids):
+    assy = Assembly().add(box123, name="box", color=Color(1, 0, 0))
+    assy.add(box123, name="second", loc=Location((0.5, 0, 0)))
+    stream = BytesIO()
+
+    assert assy.export(stream, exportType="STEP", mode=mode) is assy
+
+    path = tmp_path / "assembly.step"
+    path.write_bytes(stream.getvalue())
+    assert len(Shape.importStep(str(path)).Solids()) == solids
+    if mode == "default":
+        box = Assembly.importStep(str(path)).objects["box"]
+        assert box.color.toTuple() == approx((1, 0, 0, 1))
+
+
+@pytest.mark.parametrize("assembly", [False, True])
+def test_step_pathlike(tmp_path, box123, assembly):
+    path = tmp_path / "box.step"
+
+    class Target(os.PathLike):
+        def __fspath__(self):
+            return str(path)
+
+    export = Assembly(box123).export if assembly else box123.val().exportStep
+    export(Target())
+    assert Shape.importStep(str(path)).Volume() == approx(6)
+
+
+def test_step_stream_errors(box123):
+    box = box123.val()
+    stream = BytesIO()
+    with stream.getbuffer(), pytest.raises(BufferError):
+        box.exportStep(stream)
+    stream.close()
+    with pytest.raises(ValueError):
+        box.exportStep(stream)
+    with pytest.raises(TypeError):
+        Assembly(box).export(StringIO(), "STEP")
+
+
+@pytest.mark.parametrize("buffering", [-1, 0])
+def test_step_file_object(tmp_path, box123, buffering):
+    path = tmp_path / "box.step"
+    with open(path, "wb", buffering=buffering) as f:
+        assert box123.val().exportStep(f) == IFSelect_RetDone
+        assert not f.closed
+    assert Shape.importStep(str(path)).Volume() == approx(6)
+
+
+def test_step_writer_returning_none(box123):
+    class Writer:
+        data = b""
+
+        def write(self, data):
+            self.data += data
+
+    writer = Writer()
+    assert box123.val().exportStep(writer) == IFSelect_RetDone
+    assert writer.data.rstrip().endswith(b"END-ISO-10303-21;")
+
+    # a raw stream returns None if it would block, i.e. nothing was written
+    class BlockedWriter(RawIOBase):
+        def write(self, data):
+            return None
+
+    with pytest.raises(OSError, match="Incomplete STEP write"):
+        box123.val().exportStep(BlockedWriter())
+
+
+def test_step_write_failure(tmp_path, box123):
+    class ShortWriter(BytesIO):
+        def write(self, data):
+            return super().write(data[:1])
+
+    with pytest.raises(OSError, match="Incomplete STEP write"):
+        box123.val().exportStep(ShortWriter())
+    with pytest.raises(OSError):
+        Assembly(box123).export(tmp_path / "missing" / "box.step")
+
+
+@pytest.mark.parametrize("export_type", [None, "STL"])
+def test_assembly_step_stream_requires_step(export_type):
+    with pytest.raises(ValueError, match="STEP"):
+        Assembly().export(BytesIO(), exportType=export_type)
 
 
 def test_fused_assembly(tmpdir):

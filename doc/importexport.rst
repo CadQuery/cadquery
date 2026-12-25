@@ -149,6 +149,28 @@ or the :meth:`Assembly.exportAssembly`` method.
    # or equivalently when exporting a lower level Shape object
    box.val().export("/path/to/step/box2.step", opt={"write_pcurves": False})
 
+Exporting to Memory
+--------------------
+
+:meth:`Shape.exportStep` and :meth:`Assembly.export` accept writable binary streams.
+For assemblies, specify ``exportType="STEP"`` since there is no file extension.
+
+.. code-block:: python
+
+   from io import BytesIO
+   import cadquery as cq
+
+   box = cq.Solid.makeBox(1, 2, 3)
+   shape_stream = BytesIO()
+   box.exportStep(shape_stream)
+
+   assembly_stream = BytesIO()
+   cq.Assembly(box).export(assembly_stream, exportType="STEP")
+
+The streams remain open. Use ``shape_stream.getvalue()`` or
+``assembly_stream.getvalue()`` to retrieve the STEP bytes. For other binary
+streams, CadQuery buffers the STEP data in memory before writing it.
+
 Setting Units
 --------------
 

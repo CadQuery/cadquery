@@ -1,4 +1,5 @@
 from functools import reduce
+from os import PathLike, fspath
 from typing import (
     Union,
     Optional,
@@ -37,7 +38,7 @@ from .occ_impl.solver import (
 )
 from .occ_impl.importers.assembly import importStep as _importStep, importXbf, importXml
 
-from .types import UnitLiterals, STEPExportModeLiterals
+from .types import ExportTarget, UnitLiterals, STEPExportModeLiterals
 
 from .selectors import _expression_grammar as _selector_grammar
 from .utils import deprecate, BiDict, instance_of
@@ -567,7 +568,7 @@ class Assembly(object):
 
     def export(
         self,
-        path: str,
+        path: ExportTarget,
         exportType: Optional[ExportLiterals] = None,
         mode: STEPExportModeLiterals = "default",
         tolerance: float = 0.1,
@@ -577,10 +578,11 @@ class Assembly(object):
         **kwargs,
     ) -> Self:
         """
-        Save assembly to a file.
+        Save an assembly to a file or export STEP to a binary stream.
 
-        :param path: Path and filename for writing.
-        :param exportType: export format (default: None, results in format being inferred form the path)
+        :param path: File path or writable binary stream.
+        :param exportType: Inferred from the file extension by default.
+            For streams, specify ``exportType="STEP"``.
         :param mode: STEP only - See :meth:`~cadquery.occ_impl.exporters.assembly.exportAssembly`.
         :param tolerance: the deflection tolerance, in model units. Only used for glTF, VRML. Default 0.1.
         :param angularTolerance: the angular tolerance, in radians. Only used for glTF, VRML. Default 0.1.
@@ -594,6 +596,7 @@ class Assembly(object):
             See :meth:`~cadquery.occ_impl.exporters.assembly.exportAssembly`.
         :param ascii: STL only - Sets whether or not STL export should be text or binary
         :type ascii: bool
+        :raises OSError: If writing the STEP data fails.
         """
 
         # Make sure the export mode setting is correct
@@ -608,7 +611,10 @@ class Assembly(object):
             exportGLTF,
         )
 
-        if exportType is None:
+        if isinstance(path, PathLike):
+            path = fspath(path)
+
+        if exportType is None and isinstance(path, str):
             t = path.split(".")[-1].upper()
             if t in ("STEP", "XML", "XBF", "VRML", "VTKJS", "GLTF", "GLB", "STL"):
                 exportType = cast(ExportLiterals, t)
@@ -616,7 +622,10 @@ class Assembly(object):
                 raise ValueError("Unknown extension, specify export type explicitly")
 
         if exportType == "STEP":
-            exportAssembly(self, path, mode, unit, outputUnit, **kwargs)
+            if not exportAssembly(self, path, mode, unit, outputUnit, **kwargs):
+                raise OSError(f"Failed to write STEP data to {path}")
+        elif not isinstance(path, str):
+            raise ValueError("Specify exportType='STEP' when exporting to a stream")
         elif exportType == "XML":
             exportCAF(self, path, False)
         elif exportType == "XBF":
