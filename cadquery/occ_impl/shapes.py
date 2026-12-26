@@ -885,17 +885,11 @@ class Shape(object):
 
         :param objects: A list of objects
         """
-        total_mass = len(objects)
+        bounds = objects[0].BoundingBox()
+        for obj in objects[1:]:
+            bounds = bounds.add(obj.BoundingBox(), tol=0.0)
 
-        weighted_centers = []
-        for o in objects:
-            weighted_centers.append(BoundBox._fromTopoDS(o.wrapped).center)
-
-        sum_wc = weighted_centers[0]
-        for wc in weighted_centers[1:]:
-            sum_wc = sum_wc.add(wc)
-
-        return Vector(sum_wc.multiply(1.0 / total_mass))
+        return bounds.center
 
     def Closed(self) -> bool:
         """

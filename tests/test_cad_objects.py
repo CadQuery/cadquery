@@ -263,7 +263,13 @@ class TestCadObjects(BaseTest):
         pass
 
     def testCombinedCenterOfBoundBox(self):
-        pass
+        """An interior object must not shift the center of the outer bounds."""
+        outer = Solid.makeBox(8, 6, 4)
+        inner = Solid.makeBox(1, 1, 1, (1, 1, 1))
+
+        for objects in ([outer, inner], [inner, outer]):
+            center = Shape.CombinedCenterOfBoundBox(objects)
+            self.assertTupleAlmostEquals(center.toTuple(), (4, 3, 2), 6)
 
     def testCompoundCenter(self):
         """
