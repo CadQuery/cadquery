@@ -4813,6 +4813,16 @@ class TestCadQuery(BaseTest):
 
         self.assertTupleAlmostEquals(c.toTuple(), (1, 1, 0), 6)
 
+    def testMultiFaceCenterOfBoundBox(self):
+        """Center the workplane on the full extent of two unequal top faces."""
+        left = Solid.makeBox(2, 2, 3)
+        right = Solid.makeBox(8, 2, 3, (6, 0, 0))
+        part = Compound.makeCompound([left, right])
+        top = Workplane(obj=part).faces(">Z")
+        wp = top.workplane(centerOption="CenterOfBoundBox")
+
+        self.assertTupleAlmostEquals(wp.plane.origin.toTuple(), (7, 1, 3), 6)
+
     def testOffset2D(self):
 
         w1 = Workplane().rect(1, 1).offset2D(0.5, "arc")
