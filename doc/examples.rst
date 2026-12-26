@@ -723,7 +723,7 @@ same is true for :meth:`~cadquery.Workplane.extrude`).
         .cutBlind("last")
     )
 
-Here is a typical situation where extruding and cuting until a given surface is very handy. It allows us to extrude or cut until a curved surface without overlapping issues.
+Here is a typical situation where extruding and cutting until a given surface is very handy. It allows us to extrude or cut until a curved surface without overlapping issues.
 
 .. cadquery::
 

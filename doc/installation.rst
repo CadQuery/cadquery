@@ -158,7 +158,7 @@ Linux/MacOS
 
    The default installation location is ``/home/<username>/cq-editor``.
 
-4. Launch the **run.sh** script from the file brower (again make executable first and then run as program).
+4. Launch the **run.sh** script from the file browser (again make executable first and then run as program).
 
 
 To install from command line, download the installer using curl or wget or your favorite program and run the script.:
@@ -185,7 +185,7 @@ Windows
 
    The default installation location is ``C:\Users\<username>\cq-editor``.
 
-2. Launch the **run.bat** script from the file brower (select **Open**).
+2. Launch the **run.bat** script from the file browser (select **Open**).
 
 
 To run from command line, activate the environment, then run cq-editor:

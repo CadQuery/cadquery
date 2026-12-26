@@ -148,7 +148,7 @@ It is possible to use user defined vectors as a basis for the selectors. For exa
 Topological Selectors
 ---------------------
 
-Is is also possible to use topological relations to select objects. Currently
+It is also possible to use topological relations to select objects. Currently
 the following methods are supported:
 
     * :py:meth:`cadquery.Workplane.ancestors`
@@ -163,7 +163,7 @@ Ancestors allows to select all objects containing currently selected object.
     result = result.ancestors("Face")
 
 Siblings allows to select all objects of the same type as selection that are connected
-via the specfied kind of elements.
+via the specified kind of elements.
 
 .. cadquery::
 

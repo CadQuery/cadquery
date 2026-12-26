@@ -8,7 +8,7 @@ Assembly tutorial
 -----------------
 
 The purpose of this section is to demonstrate how to use the assembly and constraints
-functionality to build a realistic model. It will be a enclosure door assembly made out of 20x20 v-slot profiles.
+functionality to build a realistic model. It will be an enclosure door assembly made out of 20x20 v-slot profiles.
 
 
 Defining parameters
@@ -351,7 +351,7 @@ Below is the complete code including the final solve step.
 Data export
 ===========
 
-The resulting assembly can be exported as a STEP file or in a internal OCCT XML format.
+The resulting assembly can be exported as a STEP file or in an internal OCCT XML format.
 
 
 STEP can be loaded in all CAD tool, e.g. in FreeCAD and the XML be used in other applications using OCCT.
@@ -421,7 +421,7 @@ Point
 =====
 
 The Point constraint is a frequently used constraint that minimizes the distance between two points.
-Some example uses are centering faces or aligning verticies, but it is also useful with dummy
+Some example uses are centering faces or aligning vertices, but it is also useful with dummy
 vertices to create offsets between two parts.
 
 The cost function is:
