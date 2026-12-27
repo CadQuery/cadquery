@@ -621,6 +621,17 @@ class TestCQSelectors(BaseTest):
         fl = c.faces(selectors.BoxSelector((0.4, 0.4, 0.4), (1.1, 1.1, 1.1))).vals()
         self.assertEqual(3, len(fl))
 
+        # a box matching the cube exactly includes boundary points,
+        # regardless of the order of the box points
+        for point0, point1 in [
+            ((0, 0, 0), (1, 1, 1)),
+            ((1, 1, 1), (0, 0, 0)),
+        ]:
+            vl = c.vertices(selectors.BoxSelector(point0, point1)).vals()
+            self.assertEqual(8, len(vl))
+            fl = c.faces(selectors.BoxSelector(point0, point1)).vals()
+            self.assertEqual(6, len(fl))
+
         # test boundingbox option
         el = c.edges(
             selectors.BoxSelector((-0.1, -0.1, -0.1), (1.1, 0.1, 0.6), True)

@@ -129,12 +129,12 @@ class BoxSelector(Selector):
         x1, y1, z1 = self.p1.toTuple()
 
         def isInsideBox(p):
-            # using XOR for checking if x/y/z is in between regardless
-            # of order of x/y/z0 and x/y/z1
+            # Include points on the boundary: on each axis, the coordinate
+            # must lie between the two box coordinates, inclusive.
             return (
-                ((p.x < x0) ^ (p.x < x1))
-                and ((p.y < y0) ^ (p.y < y1))
-                and ((p.z < z0) ^ (p.z < z1))
+                (min(x0, x1) <= p.x <= max(x0, x1))
+                and (min(y0, y1) <= p.y <= max(y0, y1))
+                and (min(z0, z1) <= p.z <= max(z0, z1))
             )
 
         for o in objectList:
