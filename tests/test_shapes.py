@@ -481,6 +481,28 @@ def test_center():
         assert c.z == approx(1)
 
 
+def test_closed_ellipse_center():
+    """A complete ellipse has its center of mass at its axis origin."""
+    edge = Edge.makeEllipse(1, 10)
+    for shape in (edge, wire(edge), compound(wire(edge))):
+        obj = shape.moved((1, 2, 3))
+        assert obj.Center().toTuple() == approx((1, 2, 3))
+        assert Shape(obj.wrapped).Center().toTuple() == approx((1, 2, 3))
+
+
+def test_ellipse_arc_center_of_mass():
+    """Adding a chord moves the arc's centroid towards the chord."""
+    arc = Edge.makeEllipse(4, 2, angle1=0, angle2=180)
+    outline = wire(arc, segment(arc.endPoint(), arc.startPoint()))
+    assert 0 < outline.Center().y < arc.Center().y
+
+
+def test_short_ellipse_arc_center():
+    """The endpoints of a short arc can coincide within the kernel tolerance."""
+    arc = Edge.makeEllipse(4, 2, angle1=0, angle2=1e-6)
+    assert arc.Center().x == approx(4)
+
+
 def test_reverse(simple_box):
 
     simple_box = box(1, 1, 1)
