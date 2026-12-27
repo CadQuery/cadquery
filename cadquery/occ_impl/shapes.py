@@ -338,7 +338,7 @@ from OCP.OSD import OSD_ThreadPool
 
 from OCP.ShapeExtend import ShapeExtend_Explorer
 
-from math import pi, sqrt, inf, radians, cos
+from math import pi, sqrt, inf, radians, cos, isclose
 
 import warnings
 
@@ -870,6 +870,25 @@ class Shape(object):
         if obj.ShapeType() == "Vertex":
             geom_point = BRep_Tool.Pnt_s(tcast(TopoDS_Vertex, downcast(obj.wrapped)))
             return Vector(geom_point.X(), geom_point.Y(), geom_point.Z())
+
+        # LinearProperties can lose accuracy on eccentric ellipses. Look
+        # through single-child wrappers such as those produced by STEP import.
+        edge = obj.wrapped
+        while (
+            isinstance(edge, (TopoDS_Wire, TopoDS_Compound)) and edge.NbChildren() == 1
+        ):
+            edge = downcast(TopoDS_Iterator(edge).Value())
+        if (
+            isinstance(edge, TopoDS_Edge)
+            and BRep_Tool.IsClosed_s(edge)
+            and not BRep_Tool.Degenerated_s(edge)
+        ):
+            curve = BRepAdaptor_Curve(edge)
+            # A tiny arc can also have coincident endpoints within tolerance.
+            if curve.GetType() == GeomAbs_CurveType.GeomAbs_Ellipse and isclose(
+                curve.LastParameter() - curve.FirstParameter(), 2 * pi
+            ):
+                return Vector(curve.Ellipse().Location())
 
         Properties = GProp_GProps()
         calc_function = Shape._mass_calc_function(obj)
