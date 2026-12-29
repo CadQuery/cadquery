@@ -826,20 +826,18 @@ class Shape(object):
         # special handling of compounds - first non-compound child is assumed to define the type of the operation
         if type_ == ta.TopAbs_COMPOUND:
 
-            # if the compound is not empty check its children
-            if obj:
-                # first child
-                child = next(iter(obj))
+            def children(shape: Shape) -> Iterator[Shape]:
+                for child in shape:
+                    # if compound, go deeper
+                    if child.ShapeType() == "Compound":
+                        yield from children(child)
+                    else:
+                        yield child
 
-                # if compound, go deeper
-                while child.ShapeType() == "Compound":
-                    child = next(iter(child))
+            first = next(children(obj), None)
 
-                type_ = shapetype(child.wrapped)
-
-            # if the compound is empty assume it was meant to be a solid
-            else:
-                type_ = ta.TopAbs_SOLID
+            # if there is no such child assume it was meant to be a solid
+            type_ = ta.TopAbs_SOLID if first is None else shapetype(first.wrapped)
 
         # get the function based on dimensionality of the object
         return shape_properties_LUT[type_]
