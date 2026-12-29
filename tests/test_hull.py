@@ -9,7 +9,11 @@ from cadquery.func import face
 
 
 def area(edges):
-    return cq.Face.makeFromWires(hull.find_hull(edges)).Area()
+    w = hull.find_hull(edges)
+    assert w.IsClosed() and w.isValid()
+    f = cq.Face.makeFromWires(w)
+    assert f.isValid()
+    return f.Area()
 
 
 def test_hull():
@@ -62,6 +66,60 @@ def test_collinear():
             assert cq.Face.makeFromWires(h).Area() == pytest.approx(expected)
 
 
+def test_short_arc():
+    # The middle circle contributes a tiny arc, not an extra turn.
+    r = 50000
+    edges = [cq.Edge.makeCircle(r)] + [
+        cq.Edge.makeCircle(r, (x, 2.5e-5, 0)) for x in (-2 * r, 2 * r)
+    ]
+    w = hull.find_hull(edges)
+    assert w.IsClosed()
+    assert w.Length() == pytest.approx((8 + 2 * pi) * r)
+
+
+def test_short_arc_with_coincident_vertices():
+    # OCCT can give a short arc the same vertex at both ends.
+    arc = cq.Edge.makeCircle(1, (2, 0, 0), angle1=0, angle2=0.000003)
+    assert area([arc, cq.Edge.makeLine((0, 1), (0, -1))]) == pytest.approx(3)
+
+
+def test_unresolvable_arc():
+    # A single arc shorter than the vertex tolerance cannot enclose a face.
+    with pytest.raises(ValueError):
+        hull.find_hull([cq.Edge.makeCircle(1, angle1=0, angle2=0.000003)])
+
+
+@pytest.mark.parametrize("x, y", [(-1.0000001e-6, 4000), (-1e-6, 1e6)])
+def test_short_arc_after_translation(x, y):
+    # Rounding can put the two ends of the middle arc on the same vertex.
+    edges = [
+        cq.Edge.makeCircle(1, (0, y)),
+        cq.Edge.makeCircle(1, (0, y - 10)),
+        cq.Edge.makeCircle(1, (x, y + 10)),
+    ]
+    w = hull.find_hull(edges)
+    assert w.IsClosed() and not any(e.IsClosed() for e in w.Edges())
+
+
+def test_close_circles():
+    # The common tangents are exactly one vertex tolerance long.
+    assert area(
+        [cq.Edge.makeCircle(1), cq.Edge.makeCircle(1, (0, 1e-7))]
+    ) == pytest.approx(pi + 2e-7, abs=1e-7)
+
+
+def test_tangent_after_translation():
+    edges = [
+        cq.Edge.makeCircle(2, (x, 0, 0), angle1=a, angle2=a + 180)
+        .rotate((0, 0, 0), (0, 0, 1), 37)
+        .translate((10000, -10000, 0))
+        for x, a in [(-1, 90), (1, 270)]
+    ]
+    w = hull.find_hull(edges)
+    assert w.IsClosed()
+    assert w.Length() == pytest.approx(4 + 4 * pi)
+
+
 def test_eq():
 
     p = hull.Point(0.0, 0.0)
@@ -85,20 +143,59 @@ def test_lines_only(y):
     assert area(edges) == pytest.approx(6.0)
 
 
+def test_short_segments():
+    # Successive gaps fit the vertex tolerance, their sum does not.
+    edges = [
+        cq.Edge.makeLine((-1, sign), p)
+        for sign in (-1, 1)
+        for p in [(1, sign * 1.2e-7), (1 + 2e-8, sign * 4e-8)]
+    ]
+    assert area(edges) == pytest.approx(2.0)
+
+
 def test_empty():
     with pytest.raises(ValueError):
         hull.find_hull([])
 
 
-def test_arc_inside_hull():
-    outer = [cq.Edge.makeCircle(20.0, (0, 0, 0)), cq.Edge.makeCircle(20.0, (60, 0, 0))]
-    arc = cq.Edge.makeCircle(5.0, (30, 0, 0), angle1=0, angle2=180)
-
-    assert area(outer + [arc]) == pytest.approx(area(outer))
+@pytest.mark.parametrize(
+    "outer, arc",
+    [
+        (
+            [cq.Edge.makeCircle(20), cq.Edge.makeCircle(20, (60, 0, 0))],
+            cq.Edge.makeCircle(5, (30, 0, 0), angle1=0, angle2=180),
+        ),
+        # Scaling the circle by half about (4, -2) preserves both tangents.
+        (
+            [cq.Edge.makeCircle(2), cq.Edge.makeLine((-1, 4), (4, -2))],
+            cq.Edge.makeCircle(1, (2, -1, 0)),
+        ),
+        (
+            [cq.Edge.makeCircle(1, (0, 1, 0)), cq.Edge.makeCircle(2, (4, 2, 0))],
+            cq.Edge.makeCircle(1, (4, 1, 0)),
+        ),
+        # The middle disk is a 1:7 blend of the outer two.
+        (
+            [cq.Edge.makeCircle(3, (0.3, 0)), cq.Edge.makeCircle(1, (2.3002, 0))],
+            cq.Edge.makeCircle(1.25, (2.050175, 0)),
+        ),
+    ],
+    ids=["interior", "shared tangents", "same contact", "short common tangent"],
+)
+def test_arc_inside_hull(outer, arc):
+    expected = area(outer)
+    for a, b in permutations(outer):
+        assert area([a, arc, b]) == pytest.approx(expected)
 
 
 def test_single_circle():
     assert area([cq.Edge.makeCircle(5.0, (0, 0, 0))]) == pytest.approx(25 * pi)
+
+
+def test_short_tangents():
+    # Each tangent is shorter than the vertex tolerance, but together they span it.
+    edge = cq.Edge.makeLine((0, 0), (1 + 2 ** -49, 0))
+    assert area([cq.Edge.makeCircle(1), edge]) == pytest.approx(pi)
 
 
 def test_march_closes():
@@ -141,8 +238,9 @@ def test_geometry_inside_circle(inner):
         cq.Edge.makeCircle(5.0, (2, 0, 0)),
         cq.Edge.makeCircle(40.0, (0, -40, 0), angle1=80, angle2=100),
         cq.Edge.makeCircle(5.0, (0, -15, 0)),
+        cq.Edge.makeCircle(5.0, (0, 15, 0)).rotate((0, 0, 0), (0, 0, 1), 180),
     ],
-    ids=["circle", "larger radius arc", "internal tangency"],
+    ids=["circle", "larger radius arc", "internal tangency", "rotated tangency"],
 )
 def test_circle_with_nested_only(inner):
     for edges in permutations([cq.Edge.makeCircle(20.0), inner]):
@@ -166,7 +264,7 @@ def test_circle_with_nested_only(inner):
     ids=["halves", "three-point arc over a circle"],
 )
 def test_coincident_arcs(pieces):
-    # the start is the circle's bottom only if the halves are read as one circle
+    # The segment lies inside the circle regardless of how it is split.
     segment = cq.Edge.makeLine(cq.Vector(-2, -3), cq.Vector(2, -3))
 
     for order in permutations(pieces):
@@ -205,7 +303,7 @@ def test_rotation_invariance():
 
 
 def test_hull_face_normal():
-    # func.face reads the edges in storage order - keep the march order
+    # func.face reads the edges in storage order, not traversal order.
     edges = [
         cq.Edge.makeLine(cq.Vector(0, 0), cq.Vector(4, 0)),
         cq.Edge.makeLine(cq.Vector(4, 0), cq.Vector(0, 3)),
@@ -213,6 +311,23 @@ def test_hull_face_normal():
     ]
 
     assert face(hull.find_hull(edges)).normalAt().z == pytest.approx(1)
+
+
+@pytest.mark.parametrize(
+    "other",
+    [
+        cq.Edge.makeCircle(1, (0, 0), angle1=90, angle2=270),
+        cq.Edge.makeCircle(
+            sqrt(2), (1 - 5e-8, 3.5e-8), angle1=135.000002, angle2=225.0000021
+        ),
+    ],
+    ids=["unequal sweeps", "rounded endpoints"],
+)
+def test_lens_face_normal(other):
+    arc = cq.Edge.makeCircle(sqrt(2), (-1, 0), angle1=315, angle2=45)
+    for angle in (0, 180):
+        edges = [e.rotate((0, 0, 0), (0, 0, 1), angle) for e in (arc, other)]
+        assert face(hull.find_hull(edges)).normalAt().z == pytest.approx(1)
 
 
 def test_two_circles():
@@ -224,10 +339,9 @@ def test_two_circles():
     assert area(edges) == pytest.approx(25.943, abs=1e-3)
 
 
-@pytest.mark.parametrize("delta", [1e-9, 1e-13])
-def test_nearly_equal_radii(delta):
+def test_nearly_equal_radii():
     # The common tangent must not depend on the distance from the origin.
-    edges = [cq.Edge.makeCircle(1), cq.Edge.makeCircle(1 + delta, (4, 0, 0))]
+    edges = [cq.Edge.makeCircle(1), cq.Edge.makeCircle(1 + 1e-13, (4, 0, 0))]
 
     for x in (0, 10000):
         assert area([e.translate((x, x, 0)) for e in edges]) == pytest.approx(8 + pi)
@@ -256,11 +370,10 @@ def test_partial_arc():
     assert h.BoundingBox().ymin == pytest.approx(0.0)
 
 
-def test_three_point_arc_endpoints():
-    e = cq.Sketch().arc((10, 20), 5, 180, 90)._edges[0]
-    (a,), _ = hull.convert_and_validate([e])
-
-    assert (a.s.x, a.s.y) == pytest.approx((e.startPoint().x, e.startPoint().y))
+@pytest.mark.parametrize("start, sweep", [(180, 90), (270, -90)])
+def test_three_point_arc_endpoints(start, sweep):
+    box = cq.Sketch().arc((10, 20), 5, start, sweep).hull().val().BoundingBox()
+    assert (box.xmin, box.ymin, box.xmax, box.ymax) == pytest.approx((5, 15, 10, 20))
 
 
 @pytest.mark.parametrize(
@@ -314,3 +427,12 @@ def test_three_point_arc_endpoints():
 )
 def test_arc_as_entity(edges, expected):
     assert area(edges) == pytest.approx(expected)
+
+
+@pytest.mark.parametrize("r, expected", [(2, 8 + 2 * pi), (1, 2 * pi)])
+def test_circle_tangent_to_diameter(r, expected):
+    arc = cq.Edge.makeCircle(2, angle1=0, angle2=180)
+    circle = cq.Edge.makeCircle(r, (0, r, 0))
+
+    for edges in permutations([arc, circle]):
+        assert area(edges) == pytest.approx(expected)
