@@ -79,6 +79,37 @@ def test_step_options(tmpdir):
     assert w.faces().size() == 6
 
 
+@pytest.mark.parametrize("export_type", ["STEP", "BREP", "BIN"])
+@pytest.mark.parametrize(
+    "selector, thickness, kind, volume",
+    [
+        (">Z", -1, "arc", 1084),
+        ("<Z", -1, "arc", 1084),
+        (">X", -1, "arc", 1264),
+        (">Z or <Z", -1, "arc", 760),
+        (None, -1, "arc", 1408),
+        (">Z", 1, "intersection", 1324),
+        (">Z or <Z", 1, "intersection", 840),
+        (None, 1, "intersection", 1808),
+        (None, 1, "arc", 1600 + 50 * math.pi + 4 / 3 * math.pi),
+    ],
+)
+def test_shell_export(tmp_path, export_type, selector, thickness, kind, volume):
+    """Hollow solids retain their topology and volume when exported."""
+    box = Workplane().box(20, 20, 10)
+    shelled = (box.faces(selector) if selector else box).shell(thickness, kind=kind)
+    path = str(tmp_path / ("shell." + export_type.lower()))
+
+    shelled.export(path)
+    imported = importers.importShape(export_type, path)
+
+    assert imported.solids().size() == 1
+    assert imported.val().isValid()
+    assert imported.val().Volume() == approx(volume)
+    assert isinstance(shelled.val(), Solid)
+    assert list(shelled) == shelled.vals()
+
+
 def test_fused_assembly(tmpdir):
     """
     Exports as simple assembly using the "fused" STEP export mode
