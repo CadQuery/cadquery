@@ -470,6 +470,23 @@ def test_special():
     assert cs[0].Volume() == approx(3 ** 3)
 
 
+def test_nested_empty_compound_mass():
+
+    empty = compound()
+    b = box(1, 1, 1)
+    f = plane(1, 1).moved(x=5)
+
+    assert compound(empty).Volume() == approx(0)
+
+    # the empty compound is skipped when looking for the type
+    assert compound(empty, b).Volume() == approx(1)
+    assert Shape.centerOfMass(compound(empty, f)).toTuple() == approx((5, 0, 0))
+
+    c1 = Shape.centerOfMass(compound(compound(empty, f), b))
+    c2 = Shape.centerOfMass(compound(f, b))
+    assert c1.toTuple() == approx(c2.toTuple())
+
+
 def test_center():
 
     v = vertex(1, 1, 1)
