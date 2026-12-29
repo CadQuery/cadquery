@@ -372,8 +372,12 @@ options are as follows.
 * *height* - Height of the resulting image (None to fit based on width).
 * *marginLeft* - Inset margin from the left side of the document.
 * *marginTop* - Inset margin from the top side of the document.
-* *projectionDir* - Direction the camera will view the shape from.
-* *showAxes* - Whether or not to show the axes indicator, which will only be visible when the projectionDir is also at the default.
+* *projectionDir* - Direction from the model towards the viewer.
+* *up* - World direction to project towards the top of the image. Use a nonzero
+  vector that is not parallel to *projectionDir*. The default (``None``) lets
+  Open CASCADE choose the orientation.
+* *showAxes* - Show the axes indicator. This requires both *projectionDir* and
+  *up* to have their default values.
 * *strokeWidth* - Width of the line that visible edges are drawn with.
 * *strokeColor* - Color of the line that visible edges are drawn with.
 * *hiddenColor* - Color of the line that hidden edges are drawn with.
@@ -433,6 +437,22 @@ Which results in the following image:
 Exporting with the additional option ``"focus": 25`` results in the following output SVG with perspective:
 
 .. image:: _static/importexport/box_custom_options_perspective.svg
+
+Rotating a view without changing the visible face
+-------------------------------------------------
+
+Look at a box from the positive X axis. The visible face spans 20 units along Y
+and 10 along Z. With Z pointing up it appears twice as wide as it is tall.
+Keep the same viewpoint and point Y up instead to turn the image a quarter turn.
+
+.. code-block:: python
+
+   import cadquery as cq
+
+   box = cq.Workplane().box(10, 20, 10)
+   view = {"projectionDir": (1, 0, 0), "width": 240, "height": None, "marginLeft": 20}
+   box.export("wide.svg", opt={**view, "up": (0, 0, 1)})
+   box.export("tall.svg", opt={**view, "up": (0, 1, 0)})
 
 Exporting STL
 ##############

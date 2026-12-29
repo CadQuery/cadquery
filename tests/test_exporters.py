@@ -3,6 +3,7 @@
 """
 # core modules
 import os
+from xml.etree import ElementTree
 from pathlib import Path
 import re
 import sys
@@ -57,6 +58,23 @@ def box123():
 def fname(tmpdir):
 
     return tmpdir / str(uuid1())
+
+
+@pytest.mark.parametrize("up, expected_height", [((0, 0, 1), 130), ((0, 1, 0), 80)])
+def test_svg_up(box123, up, expected_height):
+    """Changing up rotates the 2 x 3 face while the viewpoint stays on +X."""
+    options = {
+        "projectionDir": (1, 0, 0),
+        "up": up,
+        "width": 100,
+        "height": None,
+        "marginLeft": 20,
+        "marginTop": 20,
+    }
+    svg = ElementTree.fromstring(exporters.getSVG(box123.val(), options))
+
+    # 60 drawing units across, then 40 units of vertical margins.
+    assert float(svg.attrib["height"]) == approx(expected_height)
 
 
 def test_step_options(tmpdir):
