@@ -7,6 +7,7 @@ from ..geom import Vector
 from ..shapes import Shape, Edge, Face, sortWiresByBuildOrder
 
 import ezdxf
+from ezdxf.upright import upright
 
 from OCP.ShapeAnalysis import ShapeAnalysis_FreeBounds
 from OCP.collections import HSequence_TopoDS_Shape as TopTools_HSequenceOfShape
@@ -34,6 +35,7 @@ def _dxf_line(el):
 def _dxf_circle(el):
 
     try:
+        upright(el)  # mirrored entities have a flipped coordinate system
         return (Edge.makeCircle(el.dxf.radius, Vector(el.dxf.center.xyz)),)
     except Exception:
         return ()
@@ -42,6 +44,7 @@ def _dxf_circle(el):
 def _dxf_arc(el):
 
     try:
+        upright(el)  # mirrored entities have a flipped coordinate system
         return (
             Edge.makeCircle(
                 el.dxf.radius,

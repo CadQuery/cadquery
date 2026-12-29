@@ -3,7 +3,10 @@
 """
 # core modules
 import tempfile
+import math
 import os
+
+import ezdxf
 
 from cadquery import importers, Workplane, Compound
 from tests import BaseTest
@@ -310,6 +313,48 @@ class TestImporters(BaseTest):
         tmp.ctx.pendingWires = tmp.vals()
         threed = tmp.extrude(extrusion_value)
         self.assertEqual(threed.findSolid().BoundingBox().zlen, extrusion_value)
+
+    def testImportDXFMirrored(self):
+        """
+        Mirrored circles and arcs are stored with a flipped extrusion direction.
+        """
+
+        filename = os.path.join(OUTDIR, "mirrored.dxf")
+        mirrored = {"extrusion": (0, 0, -1)}
+
+        # circle
+        doc = ezdxf.new()
+        doc.modelspace().add_circle((10, 2), 1, dxfattribs=mirrored)
+        doc.saveas(filename)
+
+        obj = importers.importDXF(filename)
+        assert obj.val().isValid()
+        assert obj.val().Center().toTuple() == approx((-10, 2, 0))
+
+        # arc closed by a line; the line does not depend on the extrusion direction
+        doc = ezdxf.new()
+        doc.modelspace().add_arc((10, 0), 2, 0, 90, dxfattribs=mirrored)
+        doc.modelspace().add_line((-12, 0), (-10, 2))
+        doc.saveas(filename)
+
+        obj = importers.importDXF(filename)
+        assert obj.val().isValid()
+        assert obj.val().Area() == approx(math.pi - 2)
+
+        # slot from a polyline with two half circles
+        doc = ezdxf.new()
+        doc.modelspace().add_lwpolyline(
+            [(5, 0, 0), (15, 0, 1), (15, 4, 0), (5, 4, 1)],
+            format="xyb",
+            close=True,
+            dxfattribs=mirrored,
+        )
+        doc.saveas(filename)
+
+        obj = importers.importDXF(filename)
+        assert obj.val().isValid()
+        assert obj.val().Area() == approx(40 + 4 * math.pi)
+        assert obj.val().Center().toTuple() == approx((-10, 2, 0))
 
 
 if __name__ == "__main__":
