@@ -4155,7 +4155,7 @@ class Mixin3D(object):
         shell_builder.Build()
 
         if faceList:
-            rv = self.__class__(shell_builder.Shape())
+            rv = Shape.cast(shell_builder.Shape())
 
         else:  # if no faces provided a watertight solid will be constructed
             s1 = self.__class__(shell_builder.Shape()).Shells()[0].wrapped
@@ -4168,7 +4168,7 @@ class Mixin3D(object):
                 sol = BRepBuilderAPI_MakeSolid(s2, s1)
 
             # fix needed for the orientations
-            rv = self.__class__(sol.Shape()).fix()
+            rv = Shape.cast(sol.Shape()).fix()
 
         return rv
 
