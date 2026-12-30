@@ -4865,6 +4865,34 @@ class TestCadQuery(BaseTest):
         # make sure the resulting wire has forConstruction set
         self.assertEqual(w6.val().forConstruction, True)
 
+    def testOffset2DSingleLine(self):
+
+        # Single-edge offsets must stay in the originating workplane.
+        for plane in ("XY", "XZ", "YZ"):
+            wp = Workplane(plane, origin=(3, 5, 8))
+            start = wp.plane.toWorldCoords((1, -2))
+            end = wp.plane.toWorldCoords((4, 2))
+            offset = wp.moveTo(1, -2).lineTo(4, 2).offset2D(1)
+            wire = offset.val()
+            self.assertTrue(wire.IsClosed())
+            self.assertTrue(wire.isValid())
+            self.assertEqual(len(wire.Edges()), 4)
+            self.assertTupleAlmostEquals(
+                wire.Center().toTuple(), ((start + end) * 0.5).toTuple(), 6
+            )
+            for edge in wire.Edges():
+                for point in edge.positions([0, 0.5, 1]):
+                    self.assertAlmostEqual((point - start).dot(wp.plane.zDir), 0)
+
+            solid = offset.extrude(2).val()
+            self.assertTrue(solid.isValid())
+            self.assertAlmostEqual(solid.Volume(), 2 * (10 + math.pi), places=6)
+
+        construction = Workplane().line(0, 5).offset2D(1, forConstruction=True)
+        self.assertEqual(len(construction.ctx.pendingWires), 0)
+        self.assertEqual(construction.size(), 1)
+        self.assertTrue(construction.val().forConstruction)
+
     def testConsolidateWires(self):
 
         w1 = Workplane().lineTo(0, 1).lineTo(1, 1).consolidateWires()
