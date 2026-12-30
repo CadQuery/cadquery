@@ -2952,9 +2952,6 @@ class TestCadQuery(BaseTest):
 
         self.assertEqual(14, s.faces().size())
 
-        s = Workplane().sphere(1).box(0.5, 4, 4, clean=True)
-        assert len(s.edges().vals()) == 14
-
         s = (
             Workplane()
             .box(1, 1, 1)
@@ -2982,11 +2979,46 @@ class TestCadQuery(BaseTest):
         )
         assert len(s.edges().vals()) < 40
 
-        s = Workplane().box(0.5, 4, 4).sphere(1, clean=True)
-        assert len(s.edges().vals()) == 14
+        # The box plus two spherical caps. Merging down to 14 edges
+        # produces an invalid solid on OCCT 8.0.1 (#2143).
+        h = 0.75
+        volume = 8 + 2 * math.pi * h ** 2 * (1 - h / 3)
+        for s in (
+            Workplane().sphere(1).box(0.5, 4, 4, clean=True),
+            Workplane().box(0.5, 4, 4).sphere(1, clean=True),
+            Workplane().sphere(1).wedge(0.5, 4, 4, 0, 0, 0.5, 4, clean=True),
+        ):
+            assert s.val().isValid()
+            assert s.solids().size() == 1
+            assert s.val().Volume(1e-9) == approx(volume, rel=1e-7)
+            assert s.edges().size() == 16
 
-        s = Workplane().sphere(1).wedge(0.5, 4, 4, 0, 0, 0.5, 4, clean=True)
-        assert len(s.edges().vals()) == 14
+    def testCleanSphericalCap(self):
+        """Cleaning a cut must preserve the valid cap across the sphere seam (#2143)."""
+
+        sphere = Workplane().sphere(1)
+        cutter = Solid.makeBox(2, 4, 4, (-1.75, -2, -2))
+        raw = sphere.cut(cutter, clean=False).val()
+        h = 0.75
+        volume = math.pi * h ** 2 * (1 - h / 3)
+
+        def check_cap(shape, count=1):
+            assert shape.isValid()
+            assert len(shape.Solids()) == count
+            assert shape.Volume(1e-9) == approx(count * volume, rel=1e-7)
+
+        check_cap(raw)
+        check_cap(raw.clean())
+        check_cap(sphere.cut(cutter).val())
+        check_cap(clean(raw))
+
+        # Six disjoint caps produce a 12-face candidate on OCCT 8.0.1,
+        # exercising the same fallback with parallel validation.
+        cap = raw.Solids()[0]
+        caps = Compound.makeCompound([cap.translate((0, 3 * i, 0)) for i in range(6)])
+        check_cap(caps, 6)
+        check_cap(caps.clean(), 6)
+        check_cap(clean(caps), 6)
 
     def testNoClean(self):
         """

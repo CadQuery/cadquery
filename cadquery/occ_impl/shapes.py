@@ -122,7 +122,7 @@ from OCP.BRepPrimAPI import (
 )
 from OCP.BRepIntCurveSurface import BRepIntCurveSurface_Inter
 
-from OCP.TopExp import TopExp  # Topology explorer
+from OCP.TopExp import TopExp, TopExp_Explorer
 
 # used for getting underlying geometry -- is this equivalent to brep adaptor?
 from OCP.BRep import BRep_Tool, BRep_Builder
@@ -451,13 +451,9 @@ class Shape(object):
         self.label = ""
 
     def clean(self: T) -> T:
-        """Experimental clean using ShapeUpgrade"""
+        """Merge redundant edges and faces unless this would invalidate a valid solid."""
 
-        upgrader = ShapeUpgrade_UnifySameDomain(self.wrapped, True, True, True)
-        upgrader.AllowInternalEdges(False)
-        upgrader.Build()
-
-        return self.__class__(upgrader.Shape())
+        return self.__class__(_clean(self))
 
     def fix(self: T) -> T:
         """Try to fix shape if not valid"""
@@ -7588,6 +7584,38 @@ def imprint(
     return _compound_or_shape(builder.Shape())
 
 
+def _clean(s: Shape) -> TopoDS_Shape:
+    """Unify same-domain geometry without invalidating a valid solid or compound."""
+
+    builder = ShapeUpgrade_UnifySameDomain(s.wrapped, True, True, True)
+    builder.AllowInternalEdges(False)
+    builder.Build()
+    result = builder.Shape()
+
+    # Unification can corrupt a solid (#2143). Avoid a full validity check
+    # when nothing changed or the input contains no solids.
+    if (
+        result.IsEqual(s.wrapped)
+        or not TopExp_Explorer(s.wrapped, ta.TopAbs_SOLID).More()
+    ):
+        return result
+
+    # Parallel checks have scheduling overhead on small shapes. Stop counting
+    # as soon as we know there are at least twelve faces.
+    faces = TopExp_Explorer(result, ta.TopAbs_FACE)
+    for _ in range(11):
+        if not faces.More():
+            break
+        faces.Next()
+    if (
+        not BRepCheck_Analyzer(result, theIsParallel=faces.More()).IsValid()
+        and s.isValid()
+    ):
+        return s.wrapped
+
+    return result
+
+
 def clean(s: Shape) -> Shape:
     """
     Clean superfluous edges and faces.
@@ -7595,14 +7623,11 @@ def clean(s: Shape) -> Shape:
     Adjacent faces and edges lying on the same underlying geometry are merged.
 
     :param s: Shape to clean.
-    :return: The cleaned shape.
+    :return: The cleaned shape, retaining the original geometry if cleaning
+        would invalidate a valid solid.
     """
 
-    builder = ShapeUpgrade_UnifySameDomain(s.wrapped, True, True, True)
-    builder.AllowInternalEdges(False)
-    builder.Build()
-
-    return _compound_or_shape(builder.Shape())
+    return _compound_or_shape(_clean(s))
 
 
 def fill(s: Shape, constraints: Sequence[Shape | VectorLike] = ()) -> Shape:

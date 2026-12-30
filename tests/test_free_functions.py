@@ -1121,8 +1121,11 @@ def test_clean():
     b1 = box(1, 1, 1)
     b2 = b1.moved(Location(1, 0, 0))
 
-    len((b1 + b2).Faces()) == 10
-    len(clean(b1 + b2).Faces()) == 6
+    fused = b1 + b2
+    assert len(fused.Faces()) == 10
+    result = clean(fused)
+    assert result.isValid()
+    assert len(result.Faces()) == 6
 
 
 def test_fill():
