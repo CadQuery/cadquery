@@ -4350,7 +4350,33 @@ class Workplane(object):
         """
 
         ws = self._consolidateWires()
-        rv = list(chain.from_iterable(w.offset2D(d, kind) for w in ws))
+        rv = []
+        for w in ws:
+            edges = w.Edges()
+            # OCCT cannot infer an offset plane from a single straight edge.
+            # The Workplane has that information, so construct the rounded
+            # offset explicitly when the edge is parallel to its plane.
+            if kind == "arc" and d > 0 and len(edges) == 1:
+                edge = edges[0]
+                if edge.geomType() == "LINE":
+                    start, end = edge.startPoint(), edge.endPoint()
+                    tangent = (end - start).normalized()
+                    if abs(tangent.dot(self.plane.zDir)) < TOL:
+                        side = self.plane.zDir.cross(tangent).normalized() * d
+                        p1, p2 = start + side, end + side
+                        p3, p4 = end - side, start - side
+                        rv.append(
+                            Wire.assembleEdges(
+                                [
+                                    Edge.makeLine(p1, p2),
+                                    Edge.makeThreePointArc(p2, end + tangent * d, p3),
+                                    Edge.makeLine(p3, p4),
+                                    Edge.makeThreePointArc(p4, start - tangent * d, p1),
+                                ]
+                            )
+                        )
+                        continue
+            rv.extend(w.offset2D(d, kind))
 
         self.ctx.pendingEdges = []
         if forConstruction:
