@@ -357,6 +357,27 @@ Some operations like e.g. :meth:`~cadquery.occ_impl.shapes.extrude` or :meth:`~c
 .. warning:: The history tracking feature of the free function API is experimental and may change.
 
 
+Extruding an elliptical gasket
+------------------------------
+
+This gasket has a central opening and two bolt holes. Define all three
+openings in the same plane as the outer profile and extrude the face once.
+
+.. cadquery::
+
+    from cadquery.func import circle, ellipse, extrude, face
+
+    outer = ellipse(40, 24)
+    opening = ellipse(20, 12)
+    bolt = circle(3)
+    profile = face(outer, opening, bolt.moved(x=-30), bolt.moved(x=30))
+    result = extrude(profile, (0, 0, 2))
+
+The two arguments to ``ellipse`` are the radii along X and Y, so the gasket
+is 80 units wide and 48 units tall. The first argument to ``face`` defines
+the outer boundary. Each remaining argument defines a hole that passes
+through the full thickness of the gasket.
+
 Placement
 ---------
 
